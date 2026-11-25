@@ -190,13 +190,15 @@
   /* ── Motion
      PARITY RULE: Theme-invariant. Identical animation in both themes.
      Do not override in .dark. ── */
+  --ease-out-expo:             cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring:               cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-standard:             cubic-bezier(0.2, 0, 0, 1);
-  --ease-spring:               cubic-bezier(0.05, 0.7, 0.1, 1);
   --ease-exit:                 cubic-bezier(0.3, 0, 1, 1);
-  --duration-instant:          80ms;
-  --duration-fast:             120ms;
+  --duration-instant:          100ms;
+  --duration-fast:             150ms;
+  --duration-normal:           240ms;
   --duration-base:             160ms;
-  --duration-slow:             260ms;
+  --duration-slow:             350ms;
   --duration-slower:           360ms;
 
   /* ── Z-index
@@ -207,6 +209,48 @@
   --z-modal:                   400;
   --z-toast:                   500;
   --z-tooltip:                 600;
+}
+
+/* ── Global Micro-Interaction Keyframes ── */
+@keyframes drawerSlideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes drawerFadeInBackdrop {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(4px);
+  }
+}
+@keyframes popoverScaleIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 /* ── Dark Mode ──
@@ -1949,6 +1993,15 @@ img, svg, video { display: block; max-width: 100%; }
 }
 
 .tasks-filter-popover,
+.tasks-sort-dropdown,
+.tdd-dropdown,
+.notification-popover {
+  transform-origin: top center;
+  animation: popoverScaleIn 0.16s var(--ease-out-expo) forwards;
+  will-change: transform, opacity;
+}
+
+.tasks-filter-popover,
 .tasks-sort-dropdown {
   position: absolute;
   top: calc(100% + 0.375rem);
@@ -1963,7 +2016,6 @@ img, svg, video { display: block; max-width: 100%; }
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  animation: tddDropdownIn 0.12s var(--ease-standard) both;
 }
 
 .tasks-popover-section {
@@ -2182,9 +2234,15 @@ img, svg, video { display: block; max-width: 100%; }
   background: transparent;
   cursor: pointer;
   color: var(--text-tertiary);
-  transition: all var(--duration-fast) var(--ease-standard);
+  transition: background var(--duration-fast) var(--ease-standard),
+              color var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard),
+              transform 80ms var(--ease-standard);
 }
 .tasks-view-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.tasks-view-btn:active {
+  transform: scale(0.97);
+}
 .tasks-view-btn.active { background: var(--surface-card); color: var(--accent-brand); box-shadow: var(--shadow-xs); }
 
 .tasks-new-btn {
@@ -2319,20 +2377,29 @@ img, svg, video { display: block; max-width: 100%; }
   border-radius: 0.5rem;
   padding: 0.5625rem 0.625rem;
   cursor: pointer;
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+  transition: transform 0.18s var(--ease-out-expo),
+              box-shadow 0.18s var(--ease-out-expo),
+              border-color 0.18s var(--ease-out-expo),
+              background 0.18s var(--ease-out-expo);
+  will-change: transform;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
 }
 .task-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-sm);
+  transform: translateY(-2px);
+  border-color: rgba(245, 158, 11, 0.35); /* Subtle amber-accented border */
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(245, 158, 11, 0.15);
+}
+.task-card:active {
+  transform: translateY(0) scale(0.99);
+  transition-duration: 80ms;
 }
 
 .task-card.is-dragging {
   opacity: 0.45;
+  transform: scale(0.98);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
   cursor: grabbing;
 }
 
@@ -2965,17 +3032,19 @@ img, svg, video { display: block; max-width: 100%; }
    RICH TASK DETAIL DRAWER (ClickUp / Linear style)
    ============================================================ */
 
-.tdd-backdrop {
+.tdd-backdrop,
+.tdd-overlay {
   position: fixed;
   inset: 0;
-  background: var(--surface-overlay, rgba(0, 0, 0, 0.55));
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   z-index: 1000;
-  animation: tddFadeIn var(--duration-fast, 150ms) var(--ease-standard) both;
+  animation: drawerFadeInBackdrop 0.22s var(--ease-out-expo) forwards;
 }
 
-.tdd-drawer {
+.tdd-drawer,
+.tdd-container {
   position: fixed;
   top: 0;
   right: 0;
@@ -2983,11 +3052,12 @@ img, svg, video { display: block; max-width: 100%; }
   width: min(84rem, 88vw);
   background: var(--surface-card);
   border-left: 1px solid var(--border-subtle);
-  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-subtle);
   z-index: 1001;
   display: flex;
   flex-direction: column;
-  animation: tddSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: drawerSlideInRight 0.28s var(--ease-out-expo) forwards;
+  will-change: transform;
   overflow: hidden;
 }
 
@@ -3241,7 +3311,9 @@ img, svg, video { display: block; max-width: 100%; }
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  animation: tddDropdownIn 0.12s var(--ease-standard) both;
+  transform-origin: top center;
+  animation: popoverScaleIn 0.16s var(--ease-out-expo) forwards;
+  will-change: transform, opacity;
 }
 
 @keyframes tddDropdownIn {
@@ -3815,16 +3887,17 @@ img, svg, video { display: block; max-width: 100%; }
 /* ── Modal ── */
 .modal {
   position: fixed;
-  top: 15vh;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   width: min(36rem, calc(100vw - 2rem));
   background: var(--surface-elevated);
   border: 1px solid var(--border-card);
   border-radius: 0.875rem;
   box-shadow: var(--shadow-xl);
   overflow: hidden;
-  animation: slideInUp 0.18s var(--ease-spring) both;
+  animation: modalScaleIn 0.22s var(--ease-out-expo) forwards;
+  will-change: transform, opacity;
   display: flex;
   flex-direction: column;
 }
