@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Search,
@@ -11,7 +11,13 @@ import {
   Settings,
   ArrowRight,
   Clock,
+  Folder,
+  Hash,
+  Lock,
+  Plus,
 } from 'lucide-react'
+import { useTaskStore } from '@/stores/task-store'
+import { useChatStore } from '@/stores/chat-store'
 
 // ---------------------------------------------------------------------------
 // Command palette data
@@ -38,22 +44,6 @@ const NAV_ITEMS: CommandItem[] = [
   { id: 'settings', label: 'Open Settings',  icon: Settings,      to: '/workspace/settings',  group: 'Navigate' },
 ]
 
-const RECENTS: CommandItem[] = [
-  { id: 'r1', label: 'Homepage redesign brief', description: 'Task · 2m ago',  icon: CheckSquare,   to: '/workspace/tasks',   group: 'Recent' },
-  { id: 'r2', label: '#engineering',            description: 'Channel · 14m ago', icon: MessageSquare, to: '/workspace/chat', group: 'Recent' },
-  { id: 'r3', label: 'Q3 Roadmap.md',           description: 'Doc · 1h ago',   icon: FileText,      to: '/workspace/docs',    group: 'Recent' },
-]
-
-function matchItems(query: string, items: CommandItem[]): CommandItem[] {
-  if (!query) return items
-  const q = query.toLowerCase()
-  return items.filter((item) =>
-    item.label.toLowerCase().includes(q) ||
-    item.description?.toLowerCase().includes(q) ||
-    item.keywords?.some((k) => k.includes(q))
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Command Palette
 // ---------------------------------------------------------------------------
@@ -79,10 +69,130 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     }
   }, [open])
 
-  // Build visible items
-  const navMatches    = matchItems(query, NAV_ITEMS)
-  const recentMatches = query ? [] : RECENTS
-  const allItems      = query ? navMatches : [...recentMatches, ...navMatches]
+  const projects         = useTaskStore((s) => s.projects)
+  const tasksByColumn    = useTaskStore((s) => s.tasksByColumn)
+  const setActiveProject = useTaskStore((s) => s.setActiveProject)
+  const channels         = useChatStore((s) => s.channels)
+  const setActiveChannel = useChatStore((s) => s.setActiveChannel)
+
+  const allItems = useMemo(() => {
+    const q = query.trim().toLowerCase()
+
+    // 1. Static Navigation items
+    const navItems: CommandItem[] = NAV_ITEMS.map((item) => ({ ...item }))
+
+    // 2. Quick Action commands
+    const actionItems: CommandItem[] = [
+      {
+        id: 'act-new-task',
+        label: 'Create new task',
+        description: 'Open task creator in first column',
+        icon: Plus,
+        action: () => navigate('/workspace/tasks?action=new-task'),
+        group: 'Actions',
+        keywords: ['new task', 'create task', 'add task'],
+      },
+      {
+        id: 'act-new-dm',
+        label: 'Send direct message',
+        description: 'Start a conversation with a teammate',
+        icon: MessageSquare,
+        action: () => navigate('/workspace/chat?action=new-dm'),
+        group: 'Actions',
+        keywords: ['message', 'dm', 'chat'],
+      },
+      {
+        id: 'act-new-channel',
+        label: 'Create new channel',
+        description: 'Create a new discussion channel',
+        icon: Hash,
+        action: () => navigate('/workspace/chat?action=new-channel'),
+        group: 'Actions',
+        keywords: ['channel', 'chat'],
+      },
+      {
+        id: 'act-new-project',
+        label: 'Create new project',
+        description: 'Add a new project to this workspace',
+        icon: Folder,
+        action: () => navigate('/workspace/tasks?action=new-project'),
+        group: 'Actions',
+        keywords: ['project', 'space'],
+      },
+    ]
+
+    // 3. Project items
+    const projectItems: CommandItem[] = projects.map((p) => ({
+      id: `proj-${p.id}`,
+      label: p.name,
+      description: 'Project',
+      icon: Folder,
+      action: async () => {
+        await setActiveProject(p.id)
+        navigate('/workspace/tasks')
+      },
+      group: 'Projects',
+      keywords: [p.name.toLowerCase()],
+    }))
+
+    // 4. Channel items
+    const channelItems: CommandItem[] = channels.map((c) => ({
+      id: `ch-${c.id}`,
+      label: c.name ? `#${c.name}` : 'Direct Message',
+      description: c.type === 'DIRECT' ? 'Direct Message' : c.type === 'PRIVATE' ? 'Private Channel' : 'Channel',
+      icon: c.type === 'PRIVATE' ? Lock : Hash,
+      action: async () => {
+        await setActiveChannel(c.id)
+        navigate('/workspace/chat')
+      },
+      group: 'Channels',
+      keywords: [c.name?.toLowerCase() ?? ''],
+    }))
+
+    // 5. Task items (from currently loaded tasksByColumn)
+    const flatTasks = Object.values(tasksByColumn).flat()
+    const taskItems: CommandItem[] = flatTasks.map((t) => {
+      const taskCode = t.seqId ? `SYN-${t.seqId}` : `SYN-${t.id.slice(-6).toUpperCase()}`
+      return {
+        id: `task-${t.id}`,
+        label: t.title,
+        description: `${taskCode} · ${t.status.replace('_', ' ')}`,
+        icon: CheckSquare,
+        action: () => {
+          navigate(`/workspace/tasks?taskId=${t.id}`)
+        },
+        group: 'Tasks',
+        keywords: [t.title.toLowerCase(), taskCode.toLowerCase(), t.labels?.toLowerCase() ?? ''],
+      }
+    })
+
+    // If query is empty, show Quick Actions, Projects, and Top Channels as suggestions
+    if (!q) {
+      return [
+        ...actionItems.slice(0, 2),
+        ...projectItems.slice(0, 3),
+        ...channelItems.slice(0, 3),
+        ...navItems,
+      ]
+    }
+
+    // When query is typed, filter across all pools
+    const filterPool = (pool: CommandItem[]) =>
+      pool.filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) ||
+          item.description?.toLowerCase().includes(q) ||
+          item.keywords?.some((k) => k.toLowerCase().includes(q))
+      )
+
+    return [
+      ...filterPool(taskItems),
+      ...filterPool(channelItems),
+      ...filterPool(projectItems),
+      ...filterPool(actionItems),
+      ...filterPool(navItems),
+    ]
+  }, [query, projects, tasksByColumn, channels, navigate, setActiveProject, setActiveChannel])
 
   const execute = useCallback((item: CommandItem) => {
     if (item.to) navigate(item.to)

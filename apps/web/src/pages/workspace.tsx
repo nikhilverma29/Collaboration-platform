@@ -760,7 +760,7 @@ export function DashboardPage() {
                       >
                         <div className="home-jump-card-title">
                           <Folder size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
-                          <span>{p.name}</span>
+                          <span title={p.name}>{p.name}</span>
                         </div>
                         <div className="home-jump-card-meta">
                           {p.done}/{p.total} tasks done
@@ -949,7 +949,7 @@ export function DashboardPage() {
                       style={{ cursor: 'pointer' }}
                     >
                       <div className="home-health-row">
-                        <span className="home-health-name">{p.name}</span>
+                        <span className="home-health-name" title={p.name}>{p.name}</span>
                         <span className={`home-health-status ${statusClass}`}>
                           {statusText}
                         </span>

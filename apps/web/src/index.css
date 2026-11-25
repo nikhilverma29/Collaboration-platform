@@ -5237,6 +5237,12 @@ img, svg, video { display: block; max-width: 100%; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.home-jump-card-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 
 .home-jump-card-meta {
   font-size: 0.6875rem;
@@ -5367,6 +5373,8 @@ img, svg, video { display: block; max-width: 100%; }
 }
 
 .home-health-name {
+  flex: 1;
+  min-width: 0;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-primary);
