@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Hash, Lock, Plus, Send, Smile,
@@ -255,12 +255,72 @@ interface MessageContentProps {
 }
 
 function MessageContent({ content, onNavigate }: MessageContentProps) {
+  const tasksByColumn = useTaskStore((s) => s.tasksByColumn)
+  const projects = useTaskStore((s) => s.projects)
+
+  // Match #SYN-1 or SYN-1 (1-6 alphanumeric characters)
   const matches = Array.from(content.matchAll(/(#?SYN-([A-Z0-9]{1,6}))\b/gi))
+
+  const handleTokenClick = async (code: string) => {
+    const upperCode = code.toUpperCase()
+    // 1. Search local tasks
+    const allLocal = Object.values(tasksByColumn).flat()
+    const match = allLocal.find((t) =>
+      (t.seqId != null ? `${t.seqId}` === upperCode : t.id.slice(-6).toUpperCase() === upperCode)
+    )
+    if (match) {
+      onNavigate(match.id)
+      return
+    }
+    // 2. Search workspace projects
+    try {
+      let currentProjects = projects
+      if (currentProjects.length === 0) {
+        currentProjects = await projectsApi.list().catch(() => [])
+      }
+      for (const p of currentProjects) {
+        const pTasks = await tasksApi.list({ projectId: p.id }).catch(() => [])
+        const found = pTasks.find((t) =>
+          (t.seqId != null ? `${t.seqId}` === upperCode : t.id.slice(-6).toUpperCase() === upperCode)
+        )
+        if (found) {
+          onNavigate(found.id)
+          return
+        }
+      }
+    } catch {
+      // fallback
+    }
+  }
 
   if (matches.length === 0) {
     return <p className="chat-message-content">{content}</p>
   }
 
+  // Unique task codes
+  const uniqueCodes: string[] = []
+  for (const m of matches) {
+    const code = m[2].toUpperCase()
+    if (!uniqueCodes.includes(code)) {
+      uniqueCodes.push(code)
+    }
+  }
+
+  // Rule: Check if the message is pasted alone (consists strictly of task codes separated by commas/whitespace)
+  const trimmed = content.trim()
+  const isPastedAlone = /^(#?SYN-[A-Z0-9]{1,6}[\s,]*)+$/i.test(trimmed)
+  if (isPastedAlone && uniqueCodes.length > 0) {
+    // Render only the rich interactive unfurl cards
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem', marginTop: '0.25rem' }}>
+        {uniqueCodes.map((code) => (
+          <TaskUnfurlCard key={code} code={code} onNavigate={onNavigate} />
+        ))}
+      </div>
+    )
+  }
+
+  // Otherwise: Render text with clickable inline token chips, NO cards underneath
   interface Segment {
     text: string
     isToken: boolean
@@ -298,32 +358,25 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
     })
   }
 
-  // Unique codes
-  const uniqueCodes: string[] = []
-  for (const m of matches) {
-    const code = m[2].toUpperCase()
-    if (!uniqueCodes.includes(code)) {
-      uniqueCodes.push(code)
-    }
-  }
-
   return (
-    <>
-      <p className="chat-message-content">
-        {segments.map((seg, i) =>
-          seg.isToken ? (
-            <span key={i} className="syn-ref-token">
-              #{seg.text}
-            </span>
-          ) : (
-            <span key={i}>{seg.text}</span>
-          )
-        )}
-      </p>
-      {uniqueCodes.map((code) => (
-        <TaskUnfurlCard key={code} code={code} onNavigate={onNavigate} />
-      ))}
-    </>
+    <p className="chat-message-content">
+      {segments.map((seg, i) =>
+        seg.isToken && seg.code ? (
+          <span
+            key={i}
+            className="syn-ref-token"
+            onClick={() => handleTokenClick(seg.code!)}
+            title={`Open task SYN-${seg.code}`}
+            role="button"
+            tabIndex={0}
+          >
+            #{seg.text}
+          </span>
+        ) : (
+          <span key={i}>{seg.text}</span>
+        )
+      )}
+    </p>
   )
 }
 
@@ -957,6 +1010,10 @@ function MessageInput({ channelId, channelName }: { channelId: string; channelNa
             : <Send size={15} strokeWidth={2} />}
         </button>
       </div>
+      <div className="chat-input-hint">
+        <span><strong>Return</strong> to send · <strong>Shift + Return</strong> for new line</span>
+        <span>Type <strong>#SYN-ID</strong> to reference tasks</span>
+      </div>
     </div>
   )
 }
@@ -1179,18 +1236,33 @@ export function ChatPage() {
   const typingList = activeChannelId ? (typingUsers[activeChannelId] ?? []) : []
 
   // ── Cross-link: find the project matching the active channel by name ──
-  const handleViewTasks = async () => {
-    if (activeChannel && activeChannel.type !== 'DIRECT' && activeChannel.name) {
-      const chName = activeChannel.name.toLowerCase()
-      const match = projects.find(p =>
+  const matchedProject = useMemo(() => {
+    if (!activeChannel || activeChannel.type === 'DIRECT' || !activeChannel.name) return null
+    const chName = activeChannel.name.toLowerCase()
+    // 1. Direct name or slug match
+    let match = projects.find(
+      (p) =>
         p.name.trim().toLowerCase() === chName ||
         p.name.trim().toLowerCase().replace(/\s+/g, '-') === chName
+    )
+    if (match) return match
+    // 2. Keyword association
+    match = projects.find((p) => {
+      const pName = p.name.toLowerCase()
+      return (
+        ((chName.includes('infra') || chName.includes('devops') || chName.includes('engineering')) && pName.includes('devops')) ||
+        (chName.includes('mobile') && pName.includes('mobile')) ||
+        ((chName.includes('design') || chName.includes('portal')) && pName.includes('portal'))
       )
-      if (match) {
-        await setActiveProject(match.id)
-        navigate(`/workspace/tasks?subview=board`)
-        return
-      }
+    })
+    if (match) return match
+    return projects[0] ?? null
+  }, [activeChannel, projects])
+  const handleViewTasks = async () => {
+    if (matchedProject) {
+      await setActiveProject(matchedProject.id)
+      navigate(`/workspace/tasks?subview=board`)
+      return
     }
     navigate('/workspace/tasks')
   }
@@ -1228,7 +1300,7 @@ export function ChatPage() {
               {activeChannel.type !== 'DIRECT' && (
                 <button
                   onClick={handleViewTasks}
-                  title="View related project in Tasks"
+                  title={matchedProject ? `View tasks for ${matchedProject.name}` : 'View Tasks'}
                   style={{
                     display: 'flex', alignItems: 'center', gap: '0.3125rem',
                     padding: '0.25rem 0.5625rem',
@@ -1238,13 +1310,14 @@ export function ChatPage() {
                     border: '1px solid var(--border-subtle)',
                     borderRadius: 'var(--radius-sm, 6px)',
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                     transition: 'color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard)',
                   }}
                   onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--accent-brand)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--accent-brand)' }}
                   onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-secondary)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-subtle)' }}
                 >
                   <CheckSquare size={12} strokeWidth={1.75} />
-                  <span>View Tasks</span>
+                  <span>{matchedProject ? `${matchedProject.name} Tasks` : 'View Tasks'}</span>
                 </button>
               )}
             </div>

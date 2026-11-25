@@ -1435,20 +1435,37 @@ export function TasksPage() {
   }
 
   // ── Cross-link: find the channel matching the active project by name ──
-  const handleOpenChannel = () => {
-    const activeProject = projects.find(p => p.id === activeProjectId)
-    if (activeProject) {
-      const slug = activeProject.name.trim().toLowerCase().replace(/\s+/g, '-')
-      const match = channels.find(c =>
+  const matchedChannel = useMemo(() => {
+    const activeProject = projects.find((p) => p.id === activeProjectId)
+    if (!activeProject) return null
+    const pName = activeProject.name.trim().toLowerCase()
+    const slug = pName.replace(/\s+/g, '-')
+    // 1. Direct slug or name match
+    let match = channels.find(
+      (c) =>
         c.type !== 'DIRECT' &&
         c.name != null &&
-        (c.name.toLowerCase() === slug ||
-         c.name.toLowerCase() === activeProject.name.trim().toLowerCase())
+        (c.name.toLowerCase() === slug || c.name.toLowerCase() === pName)
+    )
+    if (match) return match
+    // 2. Keyword association
+    match = channels.find((c) => {
+      if (c.type === 'DIRECT' || !c.name) return false
+      const cName = c.name.toLowerCase()
+      return (
+        (pName.includes('devops') && (cName.includes('devops') || cName.includes('infra') || cName.includes('engineering'))) ||
+        (pName.includes('mobile') && cName.includes('mobile')) ||
+        (pName.includes('portal') && (cName.includes('portal') || cName.includes('engineering') || cName.includes('design')))
       )
-      if (match) {
-        navigate(`/workspace/chat?channel=${match.id}`)
-        return
-      }
+    })
+    if (match) return match
+    // 3. Fallback to #general or first public channel
+    return channels.find((c) => c.name?.toLowerCase() === 'general' && c.type !== 'DIRECT') || channels.find((c) => c.type !== 'DIRECT') || null
+  }, [projects, activeProjectId, channels])
+  const handleOpenChannel = () => {
+    if (matchedChannel) {
+      navigate(`/workspace/chat?channel=${matchedChannel.id}`)
+      return
     }
     navigate('/workspace/chat')
   }
@@ -1801,7 +1818,7 @@ export function TasksPage() {
           <button
             className="tasks-view-btn"
             onClick={handleOpenChannel}
-            title="Open project channel in Chat"
+            title={matchedChannel ? `Open #${matchedChannel.name} in Chat` : 'Open channel in Chat'}
             style={{
               display: 'flex', alignItems: 'center', gap: '0.3125rem',
               padding: '0.3125rem 0.625rem',
@@ -1819,7 +1836,7 @@ export function TasksPage() {
             onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-secondary)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-subtle)' }}
           >
             <MessageSquare size={12} strokeWidth={1.75} />
-            <span>Open Channel</span>
+            <span>{matchedChannel ? `#${matchedChannel.name}` : 'Open Channel'}</span>
           </button>
         )}
 

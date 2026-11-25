@@ -5894,7 +5894,12 @@ img, svg, video { display: block; max-width: 100%; }
   padding: 0.0625rem 0.25rem;
   font-size: 0.8em;
   letter-spacing: 0.02em;
-  cursor: default;
+  cursor: pointer;
+  transition: filter var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard);
+}
+.syn-ref-token:hover {
+  filter: brightness(1.2);
+  text-decoration: underline;
 }
 
 /* ── Task unfurl card ── */
@@ -5996,6 +6001,20 @@ img, svg, video { display: block; max-width: 100%; }
   border-color: var(--accent-brand);
 }
 .tasks-seed-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.chat-input-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.3125rem 0.5rem 0;
+  font-size: 0.6875rem;
+  color: var(--text-disabled);
+  user-select: none;
+}
+.chat-input-hint strong {
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
 
 .spin {
   animation: spin 0.8s linear infinite;
