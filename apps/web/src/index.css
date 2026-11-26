@@ -119,7 +119,11 @@
   --surface-hover:             oklch(0.940 0.004 260);
   --surface-active:            oklch(0.920 0.005 260);
   --surface-elevated:          oklch(0.995 0.001 260);
+  --surface-card-hover:        oklch(0.940 0.004 260);
   --surface-overlay:           oklch(0 0 0 / 0.35);
+  --surface-overlay-hover:     oklch(0 0 0 / 0.45);
+  --surface-subtle:            rgba(0, 0, 0, 0.02);
+  --surface-base:              var(--background);
   --text-primary:              oklch(0.120 0 0);
   --text-secondary:            oklch(0.400 0.005 265);
   --text-tertiary:             oklch(0.560 0.004 265);
@@ -127,6 +131,8 @@
   --border-zone:               oklch(0.910 0.004 260);
   --border-card:               oklch(0.920 0.003 260);
   --border-strong:             oklch(0.650 0.005 265);
+  --border-elevated:           oklch(0.850 0.005 260);
+  --border-brand:              rgba(217, 119, 6, 0.4);
   /* Low-opacity black hairline — modern approach, works across all light surfaces */
   --border-subtle:             rgba(0, 0, 0, 0.07);
 
@@ -182,6 +188,10 @@
   --shadow-md:                 0 2px 8px oklch(0 0 0 / 0.06);
   --shadow-lg:                 0 8px 24px oklch(0 0 0 / 0.08);
   --shadow-xl:                 0 16px 48px oklch(0 0 0 / 0.10);
+  --shadow-card:               0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-card-hover:         0 8px 24px -4px rgba(0, 0, 0, 0.12);
+  --shadow-popover:            0 12px 32px -4px rgba(0, 0, 0, 0.16);
+  --shadow-modal:              0 24px 64px -12px rgba(0, 0, 0, 0.22);
   --shadow-workspace-card:
     0 8px 24px rgba(0, 0, 0, 0.08),
     0 2px 8px rgba(0, 0, 0, 0.05),
@@ -290,93 +300,79 @@
    ─────────────────────────────────────────────────────────────────────────────
 */
 .dark {
-  /*
-   * Outer floor — the darkest surface.
-   * Rail (transparent) and app-shell both use this.
-   * Topbar gets its own slightly lighter token (applied via .dark .topbar rule below).
-   */
-  --background:                oklch(0.140 0.005 266);
-  --foreground:                oklch(0.930 0 0);
-  --card:                      oklch(0.230 0.005 266);
-  --card-foreground:           oklch(0.930 0 0);
-  --popover:                   oklch(0.265 0.005 266);
-  --popover-foreground:        oklch(0.930 0 0);
-  --primary:                   oklch(0.930 0 0);
-  --primary-foreground:        oklch(0.140 0.005 266);
-  --secondary:                 oklch(0.270 0.005 266);
-  --secondary-foreground:      oklch(0.930 0 0);
-  --muted:                     oklch(0.270 0.005 266);
-  --muted-foreground:          oklch(0.720 0.006 265);
-  --accent:                    oklch(0.270 0.005 266);
-  --accent-foreground:         oklch(0.930 0 0);
+  /* ── 4-Layer Surface Elevation Stack ── */
+  --surface-base: #090b0e;          /* Layer 0: Deepest canvas / background */
+  --surface-sidebar: #0d1014;       /* Layer 1: Left rail & sidebar panels */
+  --surface-card: #13171d;          /* Layer 1.5: Kanban columns, container boxes */
+  --surface-elevated: #1a1f26;      /* Layer 2: Floating Kanban cards, home jump cards */
+  --surface-card-hover: #20262f;    /* Layer 2 Hover: Elevated card hover state */
+  --surface-overlay: #222832;       /* Layer 3: Modals, Command Palette, Drawer panels */
+  --surface-overlay-hover: #29303c;
+  --surface-subtle: rgba(255, 255, 255, 0.03);
+
+  /* ── Hairline Translucent Borders ── */
+  --border-subtle: rgba(255, 255, 255, 0.06);     /* Dividers, inner section lines */
+  --border-card: rgba(255, 255, 255, 0.09);       /* Cards, column boundaries */
+  --border-elevated: rgba(255, 255, 255, 0.13);   /* Active inputs, modals, popovers */
+  --border-brand: rgba(245, 158, 11, 0.4);        /* Amber brand active border */
+
+  /* ── Ambient Dark Mode Shadows with Top Highlights ── */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border-subtle);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.38), 0 0 0 1px var(--border-card);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 0 1px var(--border-card);
+  --shadow-card-hover: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border-elevated);
+  --shadow-popover: 0 12px 32px -4px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-elevated);
+  --shadow-modal: 0 24px 64px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--border-elevated);
+
+  /* ── Text Contrast Hierarchy ── */
+  --text-primary: #f3f4f6;          /* Clean, high-contrast white */
+  --text-secondary: #9ca3af;        /* Readable neutral gray */
+  --text-tertiary: #6b7280;         /* Muted metadata */
+  --text-disabled: #4b5563;         /* Subtle hints & shortcuts */
+
+  /* Mapped component & theme tokens */
+  --background:                var(--surface-base);
+  --foreground:                var(--text-primary);
+  --card:                      var(--surface-card);
+  --card-foreground:           var(--text-primary);
+  --popover:                   var(--surface-overlay);
+  --popover-foreground:        var(--text-primary);
+  --primary:                   var(--text-primary);
+  --primary-foreground:        var(--surface-base);
+  --secondary:                 var(--surface-card);
+  --secondary-foreground:      var(--text-primary);
+  --muted:                     var(--surface-card);
+  --muted-foreground:          var(--text-secondary);
+  --accent:                    var(--surface-card-hover);
+  --accent-foreground:         var(--text-primary);
   --destructive:               oklch(0.630 0.220 25);
   --destructive-foreground:    oklch(0.930 0 0);
   --error:                     oklch(0.640 0.240 25);
-  --border:                    oklch(0.280 0.005 265);
-  --input:                     oklch(0.295 0.005 265);
-  --ring:                      oklch(0.720 0.006 265);
+  --border:                    var(--border-card);
+  --input:                     var(--surface-elevated);
+  --ring:                      var(--border-elevated);
 
-  /* ── Syncra semantic surface tokens (dark) ──
-   *
-   * Shell depth assignment (darkest → lightest):
-   *   --background / surface-rail  (0.140)  = true floor — outer BG + rail (same plane)
-   *   surface-sidebar              (0.225)  = workspace shell — DRAMATICALLY lifted
-   *                                           Gap = 0.085 → clearly reads as floating panel
-   *   surface-canvas               (0.225)  = semantic alias for page context inside workspace
-   *   surface-card                 (0.270)  = cards — elevated above workspace
-   *   surface-1                    (0.290)  = interactive controls
-   *   surface-elevated             (0.315)  = popovers / command palette / dropdowns
-   */
-  --surface-rail:              oklch(0.140 0.005 266); /* = --background: same plane as outer BG */
-  --surface-sidebar:           oklch(0.225 0.005 266); /* workspace shell — floating panel surface */
-  --surface-workspace:         var(--surface-sidebar); /* backward compat */
-  --surface-canvas:            oklch(0.225 0.005 266); /* semantic page-context token */
-  --surface-card:              oklch(0.270 0.005 266); /* elevated above workspace shell */
-  --surface-content:           var(--surface-canvas);  /* backward compat */
-  --surface-1:                 oklch(0.290 0.005 266);
-  --surface-hover:             oklch(0.310 0.005 266);
-  --surface-active:            oklch(0.340 0.005 266);
-  --surface-elevated:          oklch(0.315 0.005 266);
-  --surface-overlay:           oklch(0 0 0 / 0.65);
+  --surface-rail:              var(--surface-sidebar);
+  --surface-workspace:         var(--surface-card);
+  --surface-canvas:            var(--surface-base);
+  --surface-content:           var(--surface-base);
+  --surface-1:                 var(--surface-card);
+  --surface-hover:             var(--surface-card-hover);
+  --surface-active:            var(--surface-overlay);
 
-  /* Text roles — unchanged */
-  --text-primary:              oklch(0.930 0 0);
-  --text-secondary:            oklch(0.720 0.006 265);
-  --text-tertiary:             oklch(0.560 0.006 265);
-  --text-disabled:             oklch(0.420 0.005 265);
+  --border-zone:               var(--border-card);
+  --border-strong:             var(--border-elevated);
 
-  /* Borders — strengthened for dark mode legibility.
-     --border-subtle: white at low opacity — modern, avoids hard opaque bars. */
-  --border-zone:               oklch(0.330 0.005 265);
-  --border-card:               oklch(0.300 0.005 265);
-  --border-strong:             oklch(0.450 0.005 265);
-  --border-subtle:             rgba(255, 255, 255, 0.07);
+  --shadow-xs:                 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-lg:                 var(--shadow-card-hover);
+  --shadow-xl:                 var(--shadow-modal);
+  --shadow-workspace-card:     var(--shadow-md);
 
-  /* Misc aliases that reference surface tokens */
-  --card:                      oklch(0.270 0.005 266);
-  --popover:                   oklch(0.315 0.005 266);
-  --secondary:                 oklch(0.310 0.005 266);
-  --muted:                     oklch(0.310 0.005 266);
-  --accent:                    oklch(0.310 0.005 266);
-  --border:                    oklch(0.310 0.005 265);
-  --input:                     oklch(0.325 0.005 265);
-
-  /* ── Brand accent dark (unchanged) ── */
+  /* ── Brand accent dark ── */
   --accent-brand:              #FBBF24;
   --accent-brand-hover:        #F59E0B;
-  --accent-ghost:              oklch(0.88 0.18 90 / 0.12);
-  --accent-foreground:         oklch(0.0897 0.0053 266);
-
-  /* ── Shadows (dark) — calibrated for floating panel effect ── */
-  --shadow-xs:                 0 1px 2px oklch(0 0 0 / 0.50);
-  --shadow-sm:                 0 1px 3px oklch(0 0 0 / 0.55);
-  --shadow-md:                 0 4px 12px oklch(0 0 0 / 0.65);
-  --shadow-lg:                 0 8px 28px oklch(0 0 0 / 0.70);
-  --shadow-xl:                 0 20px 48px oklch(0 0 0 / 0.80);
-  /* workspace-card shadow: ambient depth only — border handles the shell edge */
-  --shadow-workspace-card:
-    0 4px 24px oklch(0 0 0 / 0.40),
-    0 1px 4px oklch(0 0 0 / 0.30);
+  --accent-ghost:              rgba(251, 191, 36, 0.12);
+  --accent-foreground:         #090b0e;
 }
 
 /* ============================================================
@@ -606,15 +602,16 @@ img, svg, video { display: block; max-width: 100%; }
  * structure without creating a hard visual wall between the two regions.
  * Both regions read as part of the same workspace surface.
  */
-.app-sidebar {
+.app-sidebar,
+.sidebar,
+.workspace-sidebar {
   width: var(--sidebar-width);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* Softened divider: 0.5px keeps the boundary readable without a hard wall */
-  border-right: 0.5px solid var(--border-subtle);
-  background: transparent;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-sidebar);
   transition: width var(--duration-slow) var(--ease-spring);
   position: relative;
 }
@@ -643,19 +640,15 @@ img, svg, video { display: block; max-width: 100%; }
    RAIL
    ============================================================ */
 
-.rail {
+.rail,
+.workspace-rail {
   width: var(--rail-width);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /*
-   * Rail sits directly on the outer application background (Level 0).
-   * It is NOT enclosed in the elevated workspace shell.
-   * Using transparent lets the app-shell background show through,
-   * visually placing the rail on the same floor as the outer page.
-   */
-  background: transparent;
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--border-subtle);
   padding: 0.75rem 0;
   gap: 0;
   position: relative;
@@ -1186,8 +1179,13 @@ img, svg, video { display: block; max-width: 100%; }
    TOPBAR
    ============================================================ */
 
-.topbar {
+.topbar,
+.workspace-topbar {
   height: var(--topbar-height);
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(9, 11, 14, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: grid;
   /*
    * auto 1fr auto
@@ -1202,16 +1200,12 @@ img, svg, video { display: block; max-width: 100%; }
   gap: 0.75rem;
 }
 
-/*
- * Dark mode topbar: sits on a surface between the outer floor (--background 0.140)
- * and the workspace shell (--surface-sidebar 0.185).
- * The topbar is deliberately between the two — it belongs to the outer application
- * layer but must not look like the same flat void as the darkest background.
- * Also strengthens the bottom border so the Topbar → workspace boundary is clear.
- */
-.dark .topbar {
-  background: oklch(0.155 0.005 266);
-  border-bottom-color: rgba(255, 255, 255, 0.09);
+.dark .topbar,
+.dark .workspace-topbar {
+  background: rgba(9, 11, 14, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .topbar-left {
@@ -1999,17 +1993,21 @@ img, svg, video { display: block; max-width: 100%; }
   transform-origin: top center;
   animation: popoverScaleIn 0.16s var(--ease-out-expo) forwards;
   will-change: transform, opacity;
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-popover);
 }
 
 .tasks-filter-popover,
-.tasks-sort-dropdown {
+.tasks-sort-dropdown,
+.notification-popover {
   position: absolute;
   top: calc(100% + 0.375rem);
   left: 0;
-  background: var(--surface-elevated, var(--surface-card));
-  border: 1px solid var(--border-card);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-elevated);
   border-radius: var(--radius-md, 8px);
-  box-shadow: var(--shadow-xl);
+  box-shadow: var(--shadow-popover);
   padding: 0.5rem;
   z-index: 100;
   min-width: 13rem;
@@ -2283,6 +2281,7 @@ img, svg, video { display: block; max-width: 100%; }
   display: flex;
   flex: 1;
   overflow: hidden;
+  background: var(--surface-base);
 }
 
 .kanban-board.with-panel .kanban-columns {
@@ -2303,9 +2302,9 @@ img, svg, video { display: block; max-width: 100%; }
   min-width: 16rem;
   display: flex;
   flex-direction: column;
-  background: var(--surface-1);
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.625rem;
+  background: var(--surface-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md, 8px);
   overflow: hidden;
   max-height: calc(100vh - 14rem);
 }
@@ -2372,11 +2371,12 @@ img, svg, video { display: block; max-width: 100%; }
 
 /* ── Task card ── */
 .task-card {
-  background: var(--surface-card);
+  background: var(--surface-elevated);
   border: 1px solid var(--border-card);
   border-radius: 0.5rem;
   padding: 0.5625rem 0.625rem;
   cursor: pointer;
+  box-shadow: var(--shadow-card);
   transition: transform 0.18s var(--ease-out-expo),
               box-shadow 0.18s var(--ease-out-expo),
               border-color 0.18s var(--ease-out-expo),
@@ -2388,8 +2388,9 @@ img, svg, video { display: block; max-width: 100%; }
 }
 .task-card:hover {
   transform: translateY(-2px);
+  background: var(--surface-card-hover);
   border-color: rgba(245, 158, 11, 0.35); /* Subtle amber-accented border */
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(245, 158, 11, 0.15);
+  box-shadow: var(--shadow-card-hover);
 }
 .task-card:active {
   transform: translateY(0) scale(0.99);
@@ -3050,9 +3051,9 @@ img, svg, video { display: block; max-width: 100%; }
   right: 0;
   bottom: 0;
   width: min(84rem, 88vw);
-  background: var(--surface-card);
-  border-left: 1px solid var(--border-subtle);
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-subtle);
+  background: var(--surface-overlay);
+  border-left: 1px solid var(--border-card);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.5);
   z-index: 1001;
   display: flex;
   flex-direction: column;
@@ -3240,9 +3241,9 @@ img, svg, video { display: block; max-width: 100%; }
 .tdd-props-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-sidebar);
+  background: var(--surface-elevated);
   overflow: visible;
 }
 
@@ -3301,10 +3302,10 @@ img, svg, video { display: block; max-width: 100%; }
   position: absolute;
   top: calc(100% + 0.375rem);
   left: 0;
-  background: var(--surface-elevated, var(--surface-card));
-  border: 1px solid var(--border-card);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-elevated);
   border-radius: var(--radius-md, 8px);
-  box-shadow: var(--shadow-xl);
+  box-shadow: var(--shadow-popover);
   padding: 0.375rem;
   min-width: 11rem;
   z-index: 1050;
@@ -3891,10 +3892,10 @@ img, svg, video { display: block; max-width: 100%; }
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(36rem, calc(100vw - 2rem));
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-card);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-elevated);
   border-radius: 0.875rem;
-  box-shadow: var(--shadow-xl);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
   animation: modalScaleIn 0.22s var(--ease-out-expo) forwards;
   will-change: transform, opacity;
@@ -4819,6 +4820,7 @@ img, svg, video { display: block; max-width: 100%; }
    ============================================================ */
 
 .home-page {
+  background: var(--surface-base);
   padding: 1.375rem 1.75rem 1.5rem;
   display: flex;
   flex-direction: column;
@@ -4942,7 +4944,8 @@ img, svg, video { display: block; max-width: 100%; }
 }
 
 /* Base Card */
-.home-card {
+.home-card,
+.home-hero-card {
   background: var(--surface-card);
   border: 1px solid var(--border-card);
   border-radius: 0.625rem;
@@ -5287,14 +5290,14 @@ img, svg, video { display: block; max-width: 100%; }
   gap: 0.375rem;
   padding: 0.75rem;
   border-radius: 0.5rem;
-  background: var(--surface-1);
-  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-card);
   cursor: pointer;
   transition: all var(--duration-fast) var(--ease-standard);
   text-align: left;
 }
 .home-jump-card:hover {
-  background: var(--surface-hover);
+  background: var(--surface-card-hover);
   border-color: var(--accent-brand);
   transform: translateY(-1px);
 }
@@ -5443,6 +5446,14 @@ img, svg, video { display: block; max-width: 100%; }
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-card);
+  border: 1px solid var(--border-card);
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+.home-health-row:hover {
+  background: var(--surface-card-hover);
 }
 
 .home-health-name {
