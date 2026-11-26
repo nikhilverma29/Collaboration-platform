@@ -82,15 +82,47 @@ app.use(
   })
 );
 
-app.use(
-  rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: process.env["NODE_ENV"] === "production" ? 200 : 10000,
-    standardHeaders: "draft-7",
-    legacyHeaders: false,
-    message: { success: false, error: "Too many requests — please try again later." },
-  })
-);
+// ---------------------------------------------------------------------------
+// Health check (placed above rate limiter to guarantee unblocked probe access)
+// ---------------------------------------------------------------------------
+
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Syncra API is running.",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get("/", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Syncra API is running.",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Syncra API is running.",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: process.env["NODE_ENV"] === "production" ? 2500 : 10000,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skip: (req) => req.path === "/health" || req.path === "/" || req.path === "/api/health",
+  message: {
+    success: false,
+    error: "Too many requests from this IP, please try again after 15 minutes.",
+  },
+});
+
+app.use(limiter);
 
 // ---------------------------------------------------------------------------
 // Body / cookie parsing
@@ -118,18 +150,6 @@ app.use("/api/calendar", calendarRoutes);
 app.use("/api/presence", presenceRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/notifications", notificationRoutes);
-
-// ---------------------------------------------------------------------------
-// Health check
-// ---------------------------------------------------------------------------
-
-app.get("/health", (_req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Syncra API is running.",
-    timestamp: new Date().toISOString(),
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Start
