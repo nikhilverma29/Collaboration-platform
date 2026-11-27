@@ -763,7 +763,7 @@ export function DashboardPage() {
                           <span title={p.name}>{p.name}</span>
                         </div>
                         <div className="home-jump-card-meta">
-                          {p.done}/{p.total} tasks done
+                          <span>Jump to board →</span>
                         </div>
                       </button>
                     ))}
@@ -886,12 +886,21 @@ export function DashboardPage() {
             </div>
 
             {assignedByMe.length === 0 ? (
-              <div className="home-empty-state-box">
-                <CheckCircle2 size={18} style={{ color: 'var(--text-disabled)', marginBottom: '0.25rem' }} />
-                <span className="home-empty-state-title">No delegated tasks.</span>
-                <span style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.5 }}>
+              <div className="home-empty-state-box" style={{ padding: '1.25rem 1rem' }}>
+                <CheckCircle2 size={16} strokeWidth={2} style={{ color: 'var(--text-disabled)', marginBottom: '0.375rem' }} />
+                <span className="home-empty-state-title" style={{ fontSize: '0.8125rem' }}>No assigned tasks</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.75rem' }}>
                   Tasks you assign to teammates will appear here.
                 </span>
+                <button
+                  type="button"
+                  className="home-inline-add-btn"
+                  onClick={() => navigate('/workspace/tasks?action=new-task')}
+                  style={{ margin: '0 auto' }}
+                >
+                  <Plus size={12} strokeWidth={2.5} />
+                  <span>Assign a task</span>
+                </button>
               </div>
             ) : (
               <div className="home-assigned-list">
@@ -937,9 +946,17 @@ export function DashboardPage() {
               <div className="home-health-list">
                 {projectStats.slice(0, 3).map((p) => {
                   const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
-                  const isAtRisk = p.overdue > 0 || (pct < 35 && p.total > 2)
-                  const statusText = isAtRisk ? 'At risk' : 'On track'
-                  const statusClass = isAtRisk ? 'at-risk' : 'on-track'
+                  const hasOverdue = (p.overdue ?? 0) > 0
+                  const isAtRisk = hasOverdue || (pct < 40 && p.total > 2)
+                  const statusText = p.done === p.total && p.total > 0 ? 'Completed' : isAtRisk ? 'At risk' : 'On track'
+                  const statusClass = p.done === p.total && p.total > 0 ? 'completed' : isAtRisk ? 'at-risk' : 'on-track'
+
+                  // Meaningful reason line
+                  const reasonText = hasOverdue
+                    ? `${p.overdue} overdue task${p.overdue > 1 ? 's' : ''}`
+                    : p.done === p.total && p.total > 0
+                    ? 'All tasks done'
+                    : `${p.total - p.done} in progress`
 
                   return (
                     <div
@@ -950,11 +967,12 @@ export function DashboardPage() {
                     >
                       <div className="home-health-row">
                         <span className="home-health-name" title={p.name}>{p.name}</span>
+                        <span className="home-health-reason">{reasonText}</span>
                         <span className={`home-health-status ${statusClass}`}>
                           {statusText}
                         </span>
                         <span className="home-health-ratio">
-                          {p.done}/{p.total} done
+                          {p.done}/{p.total}
                         </span>
                       </div>
                       <div className="home-health-track">
