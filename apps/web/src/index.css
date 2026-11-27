@@ -4828,12 +4828,13 @@ html.dark .topbar {
 
 .home-page {
   background: var(--surface-base);
-  padding: 1.375rem 1.75rem 1.5rem;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
   display: flex;
   flex-direction: column;
   gap: 1.125rem;
-  max-width: 72rem;
-  margin: 0 auto;
   min-height: 100%;
   box-sizing: border-box;
 }
@@ -4992,21 +4993,23 @@ html.dark .topbar {
 }
 
 .home-card-action {
-  font-size: 0.6875rem;
-  color: var(--accent-brand);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
   background: none;
   border: none;
   cursor: pointer;
-  font-weight: 500;
   padding: 0;
   display: flex;
   align-items: center;
   gap: 0.25rem;
   font-family: inherit;
-  transition: opacity var(--duration-fast) var(--ease-standard);
-  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
-.home-card-action:hover { opacity: 0.8; }
+.home-card-action:hover {
+  color: var(--accent-brand);
+}
 
 /* ── Left Column: My Tasks ── */
 .home-urgency-group {
@@ -5286,7 +5289,7 @@ html.dark .topbar {
 /* ── Jump Back In ── */
 .home-jump-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 0.75rem;
   padding: 0.875rem 1rem;
 }
@@ -5295,17 +5298,17 @@ html.dark .topbar {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-card);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.75rem 0.875rem;
   cursor: pointer;
   transition: all var(--duration-fast) var(--ease-standard);
   text-align: left;
 }
 .home-jump-card:hover {
   background: var(--surface-card-hover);
-  border-color: var(--accent-brand);
+  border-color: var(--border-card);
   transform: translateY(-1px);
 }
 
@@ -5365,13 +5368,20 @@ html.dark .topbar {
   display: flex;
   align-items: flex-start;
   gap: 0.625rem;
-  padding: 0.4375rem 0.5rem;
-  border-radius: 0.375rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.75rem 0.25rem;
   cursor: pointer;
   transition: background var(--duration-fast) var(--ease-standard);
   border-left: 2px solid transparent;
 }
-.home-inbox-item:hover { background: var(--surface-hover); }
+.home-inbox-item:last-child {
+  border-bottom: none;
+}
+.home-inbox-item:hover {
+  background: var(--surface-subtle);
+}
 .home-inbox-item.unread { border-left-color: var(--accent-brand); }
 .home-inbox-item-body { flex: 1; min-width: 0; }
 .home-inbox-item-line1 {
@@ -5442,6 +5452,20 @@ html.dark .topbar {
   padding: 0.875rem 1rem;
 }
 
+.home-health-row,
+.home-health-item {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.75rem 0.25rem;
+  box-shadow: none;
+}
+
+.home-health-row:last-child,
+.home-health-item:last-child {
+  border-bottom: none;
+}
+
 .home-health-item {
   display: flex;
   flex-direction: column;
@@ -5453,14 +5477,8 @@ html.dark .topbar {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface-card);
-  border: 1px solid var(--border-card);
-  transition: background var(--duration-fast) var(--ease-standard);
-}
-.home-health-row:hover {
-  background: var(--surface-card-hover);
+  padding: 0;
+  border-bottom: none;
 }
 
 .home-health-name {
