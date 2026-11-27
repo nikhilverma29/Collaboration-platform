@@ -333,7 +333,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
         </div>
 
         {/* Profile avatar — opens account/appearance popover */}
-        <div style={{ position: 'relative', marginLeft: '0.25rem' }}>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
           <button
             id="profile-btn"
             className="topbar-profile-btn"

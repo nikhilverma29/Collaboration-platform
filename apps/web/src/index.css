@@ -1183,7 +1183,7 @@ img, svg, video { display: block; max-width: 100%; }
 .workspace-topbar {
   height: var(--topbar-height);
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(9, 11, 14, 0.82);
+  background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   display: grid;
@@ -1201,10 +1201,9 @@ img, svg, video { display: block; max-width: 100%; }
 }
 
 .dark .topbar,
-.dark .workspace-topbar {
+.dark .workspace-topbar,
+html.dark .topbar {
   background: rgba(9, 11, 14, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -1294,13 +1293,17 @@ img, svg, video { display: block; max-width: 100%; }
   font-weight: 500;
 }
 
-/* Search — full-width prominent primary control */
+/* Search — capped centered prominent primary control */
 .topbar-search-wrap {
+  flex: 1;
   display: flex;
-  justify-content: stretch;  /* fills the 1fr center column completely */
+  justify-content: center;
+  max-width: 540px;
+  margin: 0 auto;
 }
 
-.topbar-search-pill {
+.topbar-search-pill,
+.topbar-search {
   display: flex;
   align-items: center;
   gap: 0.4375rem;
@@ -1314,7 +1317,8 @@ img, svg, video { display: block; max-width: 100%; }
     border-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard),
     background var(--duration-fast) var(--ease-standard);
-  width: 100%;  /* fills the search-wrap which fills the 1fr column */
+  width: 100%;
+  max-width: 520px;
 }
 
 .topbar-search-pill:hover {
@@ -1434,11 +1438,14 @@ img, svg, video { display: block; max-width: 100%; }
 .topbar-popover {
   position: absolute;
   top: calc(100% + 0.5rem);
-  z-index: var(--z-dropdown);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-card);
-  border-radius: 0.625rem;
-  box-shadow: var(--shadow-lg);
+  right: 0;
+  max-width: calc(100vw - 1.5rem);
+  box-sizing: border-box;
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-elevated);
+  border-radius: var(--radius-md, 8px);
+  box-shadow: var(--shadow-popover);
+  z-index: 200;
   overflow: hidden;
   animation: slideInUp var(--duration-base) var(--ease-spring) both;
 }
