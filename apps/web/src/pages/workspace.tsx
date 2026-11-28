@@ -152,11 +152,11 @@ function formatTaskDue(dueDateStr: string | null): { label: string; tooltip?: st
 
   if (due < todayStart) {
     const daysOverdue = Math.floor((todayStart.getTime() - due.getTime()) / 86400000)
-    const relLabel = daysOverdue === 1 ? 'Due yesterday' : `${daysOverdue}d overdue`
+    const relLabel = daysOverdue === 1 ? '1d' : `${daysOverdue}d`
     const fullDate = due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     return {
       label: relLabel,
-      tooltip: `Due: ${fullDate}`,
+      tooltip: `${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue · Due: ${fullDate}`,
       urgency: 'overdue' as const,
     }
   }
@@ -806,7 +806,7 @@ export function DashboardPage() {
                           <span title={p.name}>{p.name}</span>
                         </div>
                         <div className="home-jump-card-meta">
-                          <span>Jump to board →</span>
+                          <span>{p.overdue > 0 ? `${p.overdue} open task${p.overdue === 1 ? '' : 's'}` : 'Active recently'}</span>
                         </div>
                       </button>
                     ))}
@@ -822,9 +822,11 @@ export function DashboardPage() {
                           <span>{c.name || 'channel'}</span>
                         </div>
                         <div className="home-jump-card-meta">
-                          {c._count?.messages
-                            ? `${c._count.messages} message${c._count.messages === 1 ? '' : 's'}`
-                            : 'No messages yet'}
+                          <span>
+                            {(unreadCounts[c.id] ?? 0) > 0
+                              ? `${unreadCounts[c.id]} unread`
+                              : `${c._count?.messages || 0} messages`}
+                          </span>
                         </div>
                       </button>
                     ))}
@@ -841,15 +843,16 @@ export function DashboardPage() {
             {/* Jump footer pills */}
             {channels.length > 2 && (
               <div className="home-jump-footer">
-                <span>Also:</span>
+                <span className="home-jump-footer-label">Quick channels:</span>
                 {channels.slice(2, 5).map((c) => (
-                  <span
+                  <button
                     key={c.id}
-                    className="home-jump-footer-pill"
+                    type="button"
+                    className="home-jump-chip"
                     onClick={() => handleJumpChannel(c.id)}
                   >
                     #{c.name}
-                  </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -922,65 +925,7 @@ export function DashboardPage() {
             )}
           </div>
 
-          {/* B. ASSIGNED BY ME */}
-          <div className="home-card">
-            <div className="home-card-header">
-              <div className="home-card-title">
-                <span>ASSIGNED BY ME</span>
-              </div>
-              <button
-                type="button"
-                className="home-card-action"
-                onClick={() => navigate('/workspace/tasks?view=assigned-by-me')}
-              >
-                View all →
-              </button>
-            </div>
-
-            {assignedByMe.length === 0 ? (
-              <div className="home-empty-state-box" style={{ padding: '1.25rem 1rem' }}>
-                <CheckCircle2 size={16} strokeWidth={2} style={{ color: 'var(--text-disabled)', marginBottom: '0.375rem' }} />
-                <span className="home-empty-state-title" style={{ fontSize: '0.8125rem' }}>No assigned tasks</span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.75rem' }}>
-                  Tasks you assign to teammates will appear here.
-                </span>
-                <button
-                  type="button"
-                  className="home-inline-add-btn"
-                  onClick={() => navigate('/workspace/tasks?action=new-task')}
-                  style={{ margin: '0 auto' }}
-                >
-                  <Plus size={12} strokeWidth={2.5} />
-                  <span>Assign a task</span>
-                </button>
-              </div>
-            ) : (
-              <div className="home-assigned-list">
-                {assignedByMe.map((item) => {
-                  const statusBadge = getStatusBadge(item.status)
-                  const dueInfo = formatTaskDue(item.dueDate)
-                  return (
-                    <div
-                      key={item.id}
-                      className="home-assigned-item"
-                      onClick={() => handleJumpProject(item.projectId)}
-                    >
-                      <div className="home-assigned-line1">{item.title}</div>
-                      <div className="home-assigned-line2">
-                        <span>{item.assigneeName}</span>
-                        <span className={`home-status-pill ${statusBadge.className}`}>
-                          {statusBadge.label}
-                        </span>
-                        {dueInfo.label && <span>{dueInfo.label}</span>}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* C. PROJECT HEALTH (Compact) */}
+          {/* B. PROJECT HEALTH */}
           <div className="home-card">
             <div className="home-card-header">
               <div className="home-card-title">
@@ -998,12 +943,21 @@ export function DashboardPage() {
               <div className="home-health-list">
                 {projectStats.slice(0, 3).map((p) => {
                   const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
-                  const hasOverdue = (p.overdue ?? 0) > 0
-                  const isAtRisk = hasOverdue || (pct < 40 && p.total > 2)
-                  const statusText = p.done === p.total && p.total > 0 ? 'Completed' : isAtRisk ? 'At risk' : 'On track'
-                  const statusClass = p.done === p.total && p.total > 0 ? 'completed' : isAtRisk ? 'at-risk' : 'on-track'
+                  let statusText = 'On track'
+                  let statusClass = 'on-track'
+                  if (p.overdue >= 5) {
+                    statusText = 'Off track'
+                    statusClass = 'off-track'
+                  } else if (p.overdue > 0) {
+                    statusText = 'At risk'
+                    statusClass = 'at-risk'
+                  } else if (p.done === p.total && p.total > 0) {
+                    statusText = 'Completed'
+                    statusClass = 'completed'
+                  }
 
                   // Meaningful reason line
+                  const hasOverdue = (p.overdue ?? 0) > 0
                   const reasonText = hasOverdue
                     ? `${p.overdue} overdue task${p.overdue > 1 ? 's' : ''}`
                     : p.done === p.total && p.total > 0
@@ -1024,7 +978,7 @@ export function DashboardPage() {
                           {statusText}
                         </span>
                         <span className="home-health-ratio">
-                          {p.done}/{p.total}
+                          {p.done}/{p.total} done
                         </span>
                       </div>
                       <div className="home-health-track">
@@ -1032,6 +986,61 @@ export function DashboardPage() {
                           className={`home-health-fill ${statusClass}`}
                           style={{ width: `${pct}%` }}
                         />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* C. ASSIGNED BY ME */}
+          <div className="home-card">
+            <div className="home-card-header">
+              <div className="home-card-title">
+                <span>ASSIGNED BY ME</span>
+              </div>
+              <button
+                type="button"
+                className="home-card-action"
+                onClick={() => navigate('/workspace/tasks?view=assigned-by-me')}
+              >
+                View all →
+              </button>
+            </div>
+
+            {assignedByMe.length === 0 ? (
+              <div className="home-assigned-compact-empty">
+                <div className="home-assigned-empty-left">
+                  <CheckCircle2 size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                  <span>You haven't assigned any tasks</span>
+                </div>
+                <button
+                  type="button"
+                  className="home-assigned-compact-btn"
+                  onClick={() => navigate('/workspace/tasks?action=new-task')}
+                >
+                  + Assign
+                </button>
+              </div>
+            ) : (
+              <div className="home-assigned-list">
+                {assignedByMe.map((item) => {
+                  const statusBadge = getStatusBadge(item.status)
+                  const dueInfo = formatTaskDue(item.dueDate)
+                  return (
+                    <div
+                      key={item.id}
+                      className="home-assigned-item"
+                      onClick={() => handleJumpProject(item.projectId)}
+                    >
+                      <div className="home-assigned-line1">{item.title}</div>
+                      <div className="home-assigned-line2">
+                        <span>{item.assigneeName}</span>
+                        <span className={`home-status-pill ${statusBadge.className}`}>
+                          {statusBadge.label}
+                        </span>
+                        {dueInfo.label && <span>{dueInfo.label}</span>}
                       </div>
                     </div>
                   )
