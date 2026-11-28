@@ -120,8 +120,9 @@
   --surface-active:            oklch(0.920 0.005 260);
   --surface-elevated:          oklch(0.995 0.001 260);
   --surface-card-hover:        oklch(0.940 0.004 260);
-  --surface-overlay:           oklch(0 0 0 / 0.35);
-  --surface-overlay-hover:     oklch(0 0 0 / 0.45);
+  --surface-overlay:           #ffffff;
+  --surface-overlay-hover:     oklch(0.980 0.002 260);
+  --scrim-backdrop:            rgba(0, 0, 0, 0.45);
   --surface-subtle:            rgba(0, 0, 0, 0.02);
   --surface-base:              var(--background);
   --text-primary:              oklch(0.120 0 0);
@@ -1459,6 +1460,17 @@ html.dark .topbar {
   box-shadow: 0 0 0 2px var(--accent-ghost);
 }
 
+:root:not(.dark) .topbar-profile-btn {
+  background: #f59e0b;
+  color: #ffffff;
+  border: 1.5px solid #d97706;
+  font-weight: 700;
+}
+:root:not(.dark) .topbar-profile-btn:hover {
+  background: #d97706;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+}
+
 /* Notification badge */
 .topbar-notif-badge {
   position: absolute;
@@ -1494,6 +1506,24 @@ html.dark .topbar {
   z-index: var(--z-popover);
   overflow: hidden;
   animation: slideInUp var(--duration-base) var(--ease-spring) both;
+}
+
+:root:not(.dark) .topbar-popover {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+:root:not(.dark) .topbar-popover-header {
+  background: #fafafa;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+:root:not(.dark) .topbar-menu-item {
+  color: var(--text-primary);
+}
+:root:not(.dark) .topbar-menu-item:hover {
+  background: rgba(0, 0, 0, 0.04);
 }
 
 .topbar-popover-header {
