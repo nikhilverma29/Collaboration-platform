@@ -12,6 +12,7 @@ import {
   FolderPlus,
   Users,
   Command,
+  Sparkles,
   LogOut,
   Settings,
   Copy,
@@ -83,6 +84,10 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
   const navigate = useNavigate()
   const breadcrumbs   = useBreadcrumbs()
   const displayCrumbs = breadcrumbs.filter((c) => c.label !== 'Workspace')
+
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/i.test(
+    (navigator as any).userAgentData?.platform ?? navigator.platform ?? navigator.userAgent
+  )
 
   const [createOpen,  setCreateOpen]  = useState(false)
   const [notifOpen,   setNotifOpen]   = useState(false)
@@ -194,18 +199,23 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           </button>
         )}
 
-        {displayCrumbs.length > 0 && (
-          <nav className="breadcrumb" aria-label="Breadcrumb">
-            {displayCrumbs.map((crumb, i) => (
-              <span key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                {i > 0 && <span className="breadcrumb-separator" aria-hidden="true">/</span>}
-                {crumb.isLast
-                  ? <span className="breadcrumb-item current">{crumb.label}</span>
-                  : <Link to={crumb.to} className="breadcrumb-item">{crumb.label}</Link>}
-              </span>
-            ))}
-          </nav>
-        )}
+        <nav className="breadcrumb" aria-label="Breadcrumb">
+          <Link
+            to="/workspace/dashboard"
+            className="topbar-ws-link"
+            title={activeWorkspace?.name || 'Syncra'}
+          >
+            {activeWorkspace?.name || 'Syncra'}
+          </Link>
+          {displayCrumbs.filter((c) => c.label !== 'Home').map((crumb, i) => (
+            <span key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+              <span className="breadcrumb-separator" aria-hidden="true">/</span>
+              {crumb.isLast
+                ? <span className="breadcrumb-item current">{crumb.label}</span>
+                : <Link to={crumb.to} className="breadcrumb-item">{crumb.label}</Link>}
+            </span>
+          ))}
+        </nav>
       </div>
 
       {/* CENTER */}
@@ -214,7 +224,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           <Search size={13} strokeWidth={1.75} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
           <span className="topbar-search-placeholder">Search Syncra or jump to anything…</span>
           <span className="topbar-search-kbd">
-            <Command size={10} strokeWidth={1.75} />
+            {isMac ? <Command size={10} strokeWidth={1.75} /> : <span style={{ fontSize: '0.625rem', fontWeight: 600 }}>Ctrl</span>}
             <span>K</span>
           </span>
         </button>
@@ -222,6 +232,18 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
 
       {/* RIGHT */}
       <div className="topbar-right">
+
+        {/* Ask Syncra */}
+        <button
+          type="button"
+          className="topbar-ask-ai-btn"
+          onClick={() => navigate('/workspace/ai')}
+          title="Ask Syncra AI"
+          aria-label="Ask Syncra AI"
+        >
+          <Sparkles size={13} strokeWidth={1.75} className="topbar-ask-ai-icon" />
+          <span className="topbar-ask-ai-label">Ask Syncra</span>
+        </button>
 
         {/* Notifications */}
         <div style={{ position: 'relative' }}>

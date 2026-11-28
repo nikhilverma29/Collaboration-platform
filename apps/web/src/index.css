@@ -1211,12 +1211,59 @@ html.dark .topbar {
   justify-self: start;
 }
 
+.topbar-ws-link {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: none;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-ws-link:hover {
+  color: var(--accent-brand);
+}
+
 .topbar-right {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.25rem;
   justify-self: end;
+}
+
+.topbar-ask-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-standard);
+  margin-right: 0.25rem;
+}
+.topbar-ask-ai-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.topbar-ask-ai-icon {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1000px) {
+  .topbar-ask-ai-label {
+    display: none;
+  }
+  .topbar-ask-ai-btn {
+    padding: 0.25rem 0.375rem;
+  }
 }
 
 /* Workspace switcher */
@@ -5633,33 +5680,23 @@ html.dark .topbar {
   padding: 0.875rem 1rem;
 }
 
-.home-health-row,
 .home-health-item {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
   padding: 0.75rem 0.25rem;
-  box-shadow: none;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.home-health-row:last-child,
 .home-health-item:last-child {
   border-bottom: none;
 }
 
-.home-health-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.home-health-row {
+.home-health-row-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0;
-  border-bottom: none;
 }
 
 .home-health-name {
@@ -5701,18 +5738,23 @@ html.dark .topbar {
   background: rgba(56, 189, 248, 0.12);
 }
 
-.home-health-ratio {
+.home-health-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   font-size: 0.6875rem;
   color: var(--text-tertiary);
-  font-weight: 500;
 }
 
-/* Reason metadata text */
 .home-health-reason {
-  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  font-weight: 450;
+}
+
+.home-health-ratio {
   color: var(--text-tertiary);
-  margin-right: auto;
-  padding-left: 0.5rem;
+  font-weight: 500;
 }
 
 /* Progress bar track & fills */

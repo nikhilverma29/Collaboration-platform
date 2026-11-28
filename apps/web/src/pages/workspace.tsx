@@ -16,7 +16,6 @@ import {
   CheckCircle2,
   Folder,
   Hash,
-  Sparkles,
   Plus,
   Settings,
   Inbox,
@@ -152,7 +151,7 @@ function formatTaskDue(dueDateStr: string | null): { label: string; tooltip?: st
 
   if (due < todayStart) {
     const daysOverdue = Math.floor((todayStart.getTime() - due.getTime()) / 86400000)
-    const relLabel = daysOverdue === 1 ? '1d' : `${daysOverdue}d`
+    const relLabel = daysOverdue === 1 ? '1d late' : `${daysOverdue}d late`
     const fullDate = due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     return {
       label: relLabel,
@@ -649,15 +648,6 @@ export function DashboardPage() {
         </div>
         <div className="home-greeting-actions">
           <button
-            type="button"
-            className="home-ask-ai-btn"
-            onClick={() => navigate('/workspace/ai')}
-            title="Ask Syncra AI"
-          >
-            <Sparkles size={12} strokeWidth={2} style={{ color: 'var(--accent-brand)' }} />
-            <span>Ask Syncra...</span>
-          </button>
-          <button
             id="home-settings-btn"
             className="home-icon-btn"
             onClick={() => navigate('/workspace/settings')}
@@ -806,7 +796,10 @@ export function DashboardPage() {
                           <span title={p.name}>{p.name}</span>
                         </div>
                         <div className="home-jump-card-meta">
-                          <span>{p.overdue > 0 ? `${p.overdue} open task${p.overdue === 1 ? '' : 's'}` : 'Active recently'}</span>
+                          {(() => {
+                            const openCount = Math.max(0, p.total - p.done)
+                            return <span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span>
+                          })()}
                         </div>
                       </button>
                     ))}
@@ -822,11 +815,12 @@ export function DashboardPage() {
                           <span>{c.name || 'channel'}</span>
                         </div>
                         <div className="home-jump-card-meta">
-                          <span>
-                            {(unreadCounts[c.id] ?? 0) > 0
-                              ? `${unreadCounts[c.id]} unread`
-                              : `${c._count?.messages || 0} messages`}
-                          </span>
+                          {(() => {
+                            const unread = unreadCounts[c.id] ?? 0
+                            if (unread > 0) return <span>{unread} unread</span>
+                            const count = c._count?.messages || 0
+                            return <span>{count} {count === 1 ? 'message' : 'messages'}</span>
+                          })()}
                         </div>
                       </button>
                     ))}
@@ -941,55 +935,79 @@ export function DashboardPage() {
               </div>
             ) : (
               <div className="home-health-list">
-                {projectStats.slice(0, 3).map((p) => {
-                  const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
-                  let statusText = 'On track'
-                  let statusClass = 'on-track'
-                  if (p.overdue >= 5) {
-                    statusText = 'Off track'
-                    statusClass = 'off-track'
-                  } else if (p.overdue > 0) {
-                    statusText = 'At risk'
-                    statusClass = 'at-risk'
-                  } else if (p.done === p.total && p.total > 0) {
-                    statusText = 'Completed'
-                    statusClass = 'completed'
-                  }
+                {(() => {
+                  const sortedProjects = [...projectStats].sort((a, b) => {
+                    const getSeverity = (p: typeof a) => {
+                      if (p.done === p.total && p.total > 0) return 0 // Completed last
+                      const ratio = p.total > 0 ? p.overdue / p.total : 0
+                      if (p.overdue >= 5 || ratio >= 0.4) return 3   // Off track
+                      if (p.overdue > 0) return 2                   // At risk
+                      return 1                                      // On track
+                    }
+                    const diff = getSeverity(b) - getSeverity(a)
+                    if (diff !== 0) return diff
+                    return b.overdue - a.overdue
+                  })
 
-                  // Meaningful reason line
-                  const hasOverdue = (p.overdue ?? 0) > 0
-                  const reasonText = hasOverdue
-                    ? `${p.overdue} overdue task${p.overdue > 1 ? 's' : ''}`
-                    : p.done === p.total && p.total > 0
-                    ? 'All tasks done'
-                    : `${p.total - p.done} in progress`
+                  return sortedProjects.map((p) => {
+                    const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
+                    const inProgress = Math.max(0, p.total - p.done - p.overdue)
+                    const overdueRatio = p.total > 0 ? p.overdue / p.total : 0
 
-                  return (
-                    <div
-                      key={p.id}
-                      className="home-health-item"
-                      onClick={() => handleJumpProject(p.id)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div className="home-health-row">
-                        <span className="home-health-name" title={p.name}>{p.name}</span>
-                        <span className="home-health-reason">{reasonText}</span>
-                        <span className={`home-health-status ${statusClass}`}>
-                          {statusText}
-                        </span>
-                        <span className="home-health-ratio">
-                          {p.done}/{p.total} done
-                        </span>
+                    let statusText = 'On track'
+                    let statusClass = 'on-track'
+                    let reasonText = `${inProgress} in progress`
+
+                    if (p.done === p.total && p.total > 0) {
+                      statusText = 'Completed'
+                      statusClass = 'completed'
+                      reasonText = 'All tasks done'
+                    } else if (p.overdue >= 5 || overdueRatio >= 0.4) {
+                      statusText = 'Off track'
+                      statusClass = 'off-track'
+                      reasonText = `${p.overdue} overdue task${p.overdue === 1 ? '' : 's'}`
+                    } else if (p.overdue > 0) {
+                      statusText = 'At risk'
+                      statusClass = 'at-risk'
+                      reasonText = `${p.overdue} overdue task${p.overdue === 1 ? '' : 's'}`
+                    }
+
+                    return (
+                      <div
+                        key={p.id}
+                        className="home-health-item"
+                        onClick={() => handleJumpProject(p.id)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        {/* Line 1: Full-width Project Name + Status Badge */}
+                        <div className="home-health-row-top">
+                          <span className="home-health-name" title={p.name}>
+                            {p.name}
+                          </span>
+                          <span className={`home-health-status ${statusClass}`}>
+                            {statusText}
+                          </span>
+                        </div>
+
+                        {/* Line 2: Reason + Ratio */}
+                        <div className="home-health-row-meta">
+                          <span className="home-health-reason">{reasonText}</span>
+                          <span className="home-health-ratio">
+                            {p.done}/{p.total} done
+                          </span>
+                        </div>
+
+                        {/* Line 3: Progress track */}
+                        <div className="home-health-track">
+                          <div
+                            className={`home-health-fill ${statusClass}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="home-health-track">
-                        <div
-                          className={`home-health-fill ${statusClass}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
+                    )
+                  })
+                })()}
               </div>
             )}
           </div>

@@ -16,7 +16,7 @@ import {
 import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { useChatStore } from '@/stores/chat-store'
-import { useTaskStore } from '@/stores/task-store'
+import { useHomeStore } from '@/stores/home-store'
 import { useUIStore } from '@/stores/ui-store'
 import type { WorkspaceMembership } from '@/types'
 
@@ -93,7 +93,7 @@ function RailItem({ icon: Icon, label, to, badgeCount, hasDot, isActive }: RailI
         <Icon size={18} strokeWidth={1.75} />
         {showBadge && (
           <span className="rail-item-badge" aria-label={`${badgeCount} unread`}>
-            {badgeCount > 99 ? '99+' : badgeCount}
+            {badgeCount > 9 ? '9+' : badgeCount}
           </span>
         )}
         {showDot && (
@@ -437,20 +437,14 @@ export function Rail() {
     }
   }, [workspaceId, channels.length, fetchChannels, connectRealtime])
 
-  // Tasks due / overdue indicator if tracked in task-store
-  const hasDueTasks = useTaskStore((s) => {
+  // Tasks due / overdue indicator from home-store
+  const myTasks = useHomeStore((s) => s.myTasks)
+  const taskBadgeCount = myTasks.filter((t) => {
+    if (t.status === 'DONE' || !t.dueDate) return false
     const now = new Date()
     const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
-    for (const colTasks of Object.values(s.tasksByColumn)) {
-      for (const t of colTasks) {
-        if (t.dueDate && t.status !== 'DONE') {
-          const d = new Date(t.dueDate)
-          if (d <= todayEnd) return true
-        }
-      }
-    }
-    return false
-  })
+    return new Date(t.dueDate) <= todayEnd
+  }).length
 
   return (
     <aside className="rail" aria-label="Primary navigation">
@@ -466,7 +460,8 @@ export function Rail() {
           if (item.id === 'chat') {
             badgeCount = chatUnread
           } else if (item.id === 'tasks') {
-            hasDot = hasDueTasks
+            badgeCount = taskBadgeCount > 0 ? taskBadgeCount : undefined
+            hasDot = false
           }
 
           const targetRoute = lastVisitedRoutes[item.id] || item.to
