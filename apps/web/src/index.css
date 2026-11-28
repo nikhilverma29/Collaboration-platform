@@ -4908,6 +4908,69 @@ html.dark .topbar {
   opacity: 0.6;
 }
 
+.home-orientation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-standard);
+  font-family: inherit;
+  line-height: 1.4;
+}
+.home-orientation-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.home-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* Overdue urgency chip */
+.home-orientation-chip.overdue {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.25);
+  font-weight: 600;
+}
+.home-orientation-chip.overdue:hover {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+/* Unread urgency chip */
+.home-orientation-chip.unread {
+  color: var(--accent-brand);
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.25);
+  font-weight: 600;
+}
+.home-orientation-chip.unread:hover {
+  background: rgba(245, 158, 11, 0.18);
+}
+
+/* Light mode contrast overrides */
+:root:not(.dark) .home-orientation-chip.overdue {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.2);
+}
+:root:not(.dark) .home-orientation-chip.overdue:hover {
+  background: rgba(220, 38, 38, 0.14);
+}
+
 .home-ask-ai-btn {
   display: inline-flex;
   align-items: center;
@@ -5560,6 +5623,19 @@ html.dark .topbar {
 
 .home-health-fill.completed {
   background: #38bdf8;
+}
+
+:root:not(.dark) .home-health-status.at-risk {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+}
+:root:not(.dark) .home-health-status.on-track {
+  color: #059669;
+  background: rgba(5, 150, 105, 0.1);
+}
+:root:not(.dark) .home-health-status.completed {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
 }
 
 /* ── Clean Empty States ── */

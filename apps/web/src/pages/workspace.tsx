@@ -141,7 +141,7 @@ function formatRelativeTime(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-function formatTaskDue(dueDateStr: string | null): { label: string; urgency: 'overdue' | 'today' | 'upcoming' | 'none' } {
+function formatTaskDue(dueDateStr: string | null): { label: string; tooltip?: string; urgency: 'overdue' | 'today' | 'upcoming' | 'none' } {
   if (!dueDateStr) return { label: '', urgency: 'none' }
   const due = new Date(dueDateStr)
   if (isNaN(due.getTime())) return { label: '', urgency: 'none' }
@@ -151,10 +151,13 @@ function formatTaskDue(dueDateStr: string | null): { label: string; urgency: 'ov
   const next7DaysEnd = new Date(todayStart.getTime() + 7 * 86400000)
 
   if (due < todayStart) {
-    const formatted = due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    const daysOverdue = Math.floor((todayStart.getTime() - due.getTime()) / 86400000)
+    const relLabel = daysOverdue === 1 ? 'Due yesterday' : `${daysOverdue}d overdue`
+    const fullDate = due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     return {
-      label: `Overdue · ${formatted}`,
-      urgency: 'overdue',
+      label: relLabel,
+      tooltip: `Due: ${fullDate}`,
+      urgency: 'overdue' as const,
     }
   }
   if (due <= todayEnd) {
@@ -446,6 +449,7 @@ export function DashboardPage() {
 
   const openTasks = localTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED')
   const openCount = openTasks.length
+  const overdueCount = overdueTasks.length
   const dueTodayCount = todayTasks.length
   const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + (b || 0), 0)
 
@@ -577,7 +581,7 @@ export function DashboardPage() {
             {statusBadge.label}
           </span>
           {dueInfo.label && (
-            <span className={`home-task-due ${dueInfo.urgency}`}>
+            <span className={`home-task-due ${dueInfo.urgency}`} title={dueInfo.tooltip || dueInfo.label}>
               {dueInfo.label}
             </span>
           )}
@@ -595,13 +599,52 @@ export function DashboardPage() {
             Good {timeOfDay}, {firstName} 👋
           </h1>
           <div className="home-orientation-line">
-            <span>{dateFormatted}</span>
+            <span className="home-orientation-date">{dateFormatted}</span>
             <span className="home-orientation-dot">·</span>
-            <span>{openCount} open</span>
+
+            {overdueCount > 0 ? (
+              <button
+                type="button"
+                className="home-orientation-chip overdue"
+                onClick={() => navigate('/workspace/tasks?filter=overdue')}
+                title="View overdue tasks"
+              >
+                <span className="home-chip-dot" />
+                <span>{overdueCount} overdue</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="home-orientation-chip neutral"
+                onClick={() => navigate('/workspace/tasks?view=my-tasks')}
+                title="View open tasks"
+              >
+                <span>{openCount} active tasks</span>
+              </button>
+            )}
+
             <span className="home-orientation-dot">·</span>
-            <span>{dueTodayCount} due today</span>
+
+            <button
+              type="button"
+              className={`home-orientation-chip ${dueTodayCount > 0 ? 'today' : 'neutral'}`}
+              onClick={() => navigate('/workspace/tasks?filter=due-today')}
+              title="Tasks due today"
+            >
+              <span>{dueTodayCount} due today</span>
+            </button>
+
             <span className="home-orientation-dot">·</span>
-            <span>{totalUnread} unread</span>
+
+            <button
+              type="button"
+              className={`home-orientation-chip ${totalUnread > 0 ? 'unread' : 'neutral'}`}
+              onClick={() => navigate('/workspace/chat')}
+              title="View unread chat messages"
+            >
+              {totalUnread > 0 && <span className="home-chip-dot" />}
+              <span>{totalUnread} unread</span>
+            </button>
           </div>
         </div>
         <div className="home-greeting-actions">
