@@ -883,12 +883,9 @@ export function DashboardPage() {
               <div className="home-inbox-list">
                 {inboxSnippets.map((item) => {
                   const isUnread = item.unread !== false
-                  const actionLine = item.isMention
-                    ? `${item.senderName} mentioned you in #${item.channelName}`
-                    : `${item.senderName} in #${item.channelName}`
                   const quotePreview = item.snippet
-                    ? (item.snippet.length > 50 ? `"${item.snippet.slice(0, 50)}…"` : `"${item.snippet}"`)
-                    : `"Update API docs"`
+                    ? (item.snippet.length > 55 ? `"${item.snippet.slice(0, 55)}…"` : `"${item.snippet}"`)
+                    : '"Update API docs"'
 
                   return (
                     <div
@@ -896,16 +893,28 @@ export function DashboardPage() {
                       className={`home-inbox-item${isUnread ? ' unread' : ''}`}
                       onClick={() => handleJumpChannel(item.channelId)}
                     >
-                      <HomeAvatar name={item.senderName} />
+                      <div className="home-inbox-avatar-wrap">
+                        <HomeAvatar name={item.senderName} />
+                        {isUnread && <span className="home-inbox-unread-dot" title="Unread notification" />}
+                      </div>
+
                       <div className="home-inbox-item-body">
-                        <div className="home-inbox-item-line1" title={actionLine}>
-                          {actionLine}
+                        <div className="home-inbox-item-line1">
+                          <span className="home-inbox-sender">{item.senderName}</span>
+                          {item.isMention ? (
+                            <span className="home-inbox-badge mention">@mention</span>
+                          ) : null}
+                          <span className="home-inbox-channel-sub">in #{item.channelName}</span>
                         </div>
-                        <div className="home-inbox-item-line2" title={item.snippet || 'Update API docs'}>
+                        <div className="home-inbox-item-line2" title={item.snippet}>
                           {quotePreview}
                         </div>
                       </div>
-                      <span className="home-inbox-item-time">{item.timeAgo}</span>
+
+                      <div className="home-inbox-item-aside">
+                        <span className="home-inbox-item-time">{item.timeAgo}</span>
+                        <span className="home-inbox-jump-hint">Open →</span>
+                      </div>
                     </div>
                   )
                 })}
