@@ -355,7 +355,7 @@
   --input:                     var(--surface-elevated);
   --ring:                      var(--border-elevated);
 
-  --surface-rail:              var(--surface-sidebar);
+  --surface-rail:              #080A0D;
   --surface-workspace:         var(--surface-card);
   --surface-canvas:            var(--surface-base);
   --surface-content:           var(--surface-base);
@@ -656,6 +656,12 @@ img, svg, video { display: block; max-width: 100%; }
   gap: 0;
   position: relative;
   z-index: 100;
+}
+
+.dark .rail,
+.dark .workspace-rail,
+html.dark .rail {
+  background: #080A0D;
 }
 
 /* ── Workspace switcher dropdown ── */
@@ -1202,6 +1208,7 @@ img, svg, video { display: block; max-width: 100%; }
 .dark .topbar,
 .dark .workspace-topbar,
 html.dark .topbar {
+  background: #080A0D;
   border-bottom: none;
 }
 
@@ -1490,6 +1497,10 @@ html.dark .topbar {
   line-height: 1;
   border: 1.5px solid var(--surface-sidebar);
   pointer-events: none;
+}
+
+.dark .topbar-notif-badge {
+  border-color: #080A0D;
 }
 
 /* Popover */
