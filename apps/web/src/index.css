@@ -211,8 +211,9 @@
   --duration-slow:             350ms;
   --duration-slower:           360ms;
 
-  /* ── Z-index
-     PARITY RULE: Theme-invariant. ── */
+  /* ── Z-index ── */
+  --z-topbar:                  60;
+  --z-popover:                 80;
   --z-dropdown:                100;
   --z-sticky:                  200;
   --z-drawer:                  300;
@@ -1183,27 +1184,22 @@ img, svg, video { display: block; max-width: 100%; }
 .workspace-topbar {
   height: var(--topbar-height);
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface-sidebar);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
   display: grid;
-  /*
-   * auto 1fr auto
-   * Left (workspace switcher + breadcrumb) takes only what it needs.
-   * Center (search) expands to fill ALL remaining space — communicates its importance.
-   * Right (actions) takes only what it needs.
-   */
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px) minmax(0, 1fr);
   align-items: center;
   padding: 0 0.75rem;
   flex-shrink: 0;
   gap: 0.75rem;
+  box-sizing: border-box;
 }
 
 .dark .topbar,
 .dark .workspace-topbar,
 html.dark .topbar {
-  background: rgba(9, 11, 14, 0.82);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -1212,6 +1208,7 @@ html.dark .topbar {
   align-items: center;
   gap: 0.375rem;
   min-width: 0;
+  justify-self: start;
 }
 
 .topbar-right {
@@ -1219,6 +1216,7 @@ html.dark .topbar {
   align-items: center;
   justify-content: flex-end;
   gap: 0.25rem;
+  justify-self: end;
 }
 
 /* Workspace switcher */
@@ -1295,11 +1293,11 @@ html.dark .topbar {
 
 /* Search — capped centered prominent primary control */
 .topbar-search-wrap {
-  flex: 1;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
   display: flex;
   justify-content: center;
-  max-width: 540px;
-  margin: 0 auto;
 }
 
 .topbar-search-pill,
@@ -1318,7 +1316,7 @@ html.dark .topbar {
     box-shadow var(--duration-fast) var(--ease-standard),
     background var(--duration-fast) var(--ease-standard);
   width: 100%;
-  max-width: 520px;
+  max-width: 440px;
 }
 
 .topbar-search-pill:hover {
@@ -1445,7 +1443,7 @@ html.dark .topbar {
   border: 1px solid var(--border-elevated);
   border-radius: var(--radius-md, 8px);
   box-shadow: var(--shadow-popover);
-  z-index: 200;
+  z-index: var(--z-popover);
   overflow: hidden;
   animation: slideInUp var(--duration-base) var(--ease-spring) both;
 }
