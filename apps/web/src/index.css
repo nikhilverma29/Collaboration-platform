@@ -651,7 +651,7 @@ img, svg, video { display: block; max-width: 100%; }
   flex-direction: column;
   align-items: center;
   background: var(--surface-sidebar);
-  border-right: 1px solid var(--border-subtle);
+  border-right: none;
   padding: 0.75rem 0;
   gap: 0;
   position: relative;
@@ -1185,7 +1185,7 @@ img, svg, video { display: block; max-width: 100%; }
 .topbar,
 .workspace-topbar {
   height: var(--topbar-height);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: none;
   background: var(--surface-sidebar);
   position: sticky;
   top: 0;
@@ -1202,7 +1202,7 @@ img, svg, video { display: block; max-width: 100%; }
 .dark .topbar,
 .dark .workspace-topbar,
 html.dark .topbar {
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: none;
 }
 
 .topbar-left {

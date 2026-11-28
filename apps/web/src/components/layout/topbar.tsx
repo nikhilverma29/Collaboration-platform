@@ -153,6 +153,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
   }
 
   const handleNotificationClick = async (item: NotificationItem) => {
+    closeAll()
     if (!item.isRead) {
       try {
         await api.put(`/notifications/${item.id}/read`)
@@ -161,7 +162,6 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
         )
       } catch {}
     }
-    setNotifOpen(false)
     if (item.link) {
       navigate(item.link)
     }
@@ -412,7 +412,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
                 <div style={{ fontSize: '0.5625rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-disabled)', marginBottom: '0.375rem' }}>
                   Appearance
                 </div>
-                <ThemeSelector />
+                <ThemeSelector onSelect={closeAll} />
               </div>
 
               <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '0.25rem 0' }} />

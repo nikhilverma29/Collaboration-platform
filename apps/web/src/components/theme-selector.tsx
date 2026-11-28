@@ -22,10 +22,16 @@ const OPTIONS: { value: Theme; icon: React.ElementType; label: string }[] = [
 interface ThemeSelectorProps {
   /** When true, renders as 2 icon-only buttons without text labels */
   compact?: boolean
+  onSelect?: () => void
 }
 
-export function ThemeSelector({ compact = false }: ThemeSelectorProps) {
+export function ThemeSelector({ compact = false, onSelect }: ThemeSelectorProps) {
   const { theme, setTheme } = useUIStore()
+
+  const handleSelect = (value: Theme) => {
+    setTheme(value)
+    onSelect?.()
+  }
 
   if (compact) {
     return (
@@ -47,7 +53,7 @@ export function ThemeSelector({ compact = false }: ThemeSelectorProps) {
           return (
             <button
               key={value}
-              onClick={() => setTheme(value)}
+              onClick={() => handleSelect(value)}
               title={label}
               aria-pressed={isActive}
               style={{
@@ -92,7 +98,7 @@ export function ThemeSelector({ compact = false }: ThemeSelectorProps) {
         return (
           <button
             key={value}
-            onClick={() => setTheme(value)}
+            onClick={() => handleSelect(value)}
             title={label}
             aria-pressed={isActive}
             style={{
