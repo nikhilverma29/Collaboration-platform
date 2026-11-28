@@ -667,7 +667,7 @@ export function DashboardPage() {
           <div className="home-card">
             <div className="home-card-header">
               <div className="home-card-title">
-                <span>MY TASKS</span>
+                <span>My tasks</span>
                 <span className="home-card-badge">{openCount}</span>
               </div>
               <button
@@ -773,7 +773,7 @@ export function DashboardPage() {
           <div className="home-card">
             <div className="home-card-header">
               <div className="home-card-title">
-                <span>JUMP BACK IN</span>
+                <span>Jump back in</span>
               </div>
             </div>
 
@@ -859,7 +859,7 @@ export function DashboardPage() {
           <div className="home-card">
             <div className="home-card-header">
               <div className="home-card-title">
-                <span>INBOX</span>
+                <span>Inbox</span>
                 {totalUnread > 0 && <span className="home-card-badge">{totalUnread} unread</span>}
               </div>
               <button
@@ -923,7 +923,7 @@ export function DashboardPage() {
           <div className="home-card">
             <div className="home-card-header">
               <div className="home-card-title">
-                <span>PROJECT HEALTH</span>
+                <span>Project health</span>
               </div>
             </div>
 
@@ -1016,7 +1016,7 @@ export function DashboardPage() {
           <div className="home-card">
             <div className="home-card-header">
               <div className="home-card-title">
-                <span>ASSIGNED BY ME</span>
+                <span>Assigned by me</span>
               </div>
               <button
                 type="button"
