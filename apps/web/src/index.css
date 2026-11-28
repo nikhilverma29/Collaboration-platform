@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
+}
+
 /* ============================================================
    SYNCRA DESIGN SYSTEM — TOKEN ARCHITECTURE
    ============================================================
@@ -222,6 +227,10 @@
   --z-modal:                   400;
   --z-toast:                   500;
   --z-tooltip:                 600;
+
+  /* ── Typography ── */
+  --font-sans:                 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono:                 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
 }
 
 /* ── Global Micro-Interaction Keyframes ── */
@@ -484,7 +493,7 @@ html {
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans, 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
   background: var(--background);
   color: var(--foreground);
   line-height: 1.5;
@@ -493,8 +502,12 @@ body {
 }
 
 code, pre, kbd, samp {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono, 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace);
   font-size: 0.9em;
+}
+
+input, textarea, select {
+  font-family: inherit;
 }
 
 button {
