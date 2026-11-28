@@ -261,7 +261,13 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           </button>
 
           {notifOpen && (
-            <div className="topbar-popover" style={{ width: '22rem', right: 0 }} role="dialog" aria-label="Notifications">
+            <div
+              className="topbar-popover"
+              style={{ width: '22rem', right: 0 }}
+              role="dialog"
+              aria-label="Notifications"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="topbar-popover-header">
                 <span style={{ fontWeight: 600, fontSize: '0.8125rem' }}>Notifications</span>
                 {unreadCount > 0 && (
@@ -334,7 +340,13 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           </button>
 
           {createOpen && (
-            <div className="topbar-popover" style={{ width: '13rem', right: 0 }} role="menu" aria-label="Create actions">
+            <div
+              className="topbar-popover"
+              style={{ width: '13rem', right: 0 }}
+              role="menu"
+              aria-label="Create actions"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="topbar-popover-header" style={{ paddingBottom: '0.25rem' }}>
                 <span style={{ fontWeight: 600, fontSize: '0.6875rem', color: 'var(--text-tertiary)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Create</span>
               </div>
@@ -374,6 +386,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
               style={{ width: '15rem', right: 0 }}
               role="dialog"
               aria-label="Profile and preferences"
+              onClick={(e) => e.stopPropagation()}
             >
               {/* User identity */}
               <div className="topbar-popover-header" style={{ paddingBottom: '0.375rem' }}>
@@ -436,7 +449,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
       {/* Backdrop to close popovers */}
       {(createOpen || notifOpen || profileOpen) && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 99 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 70 }}
           onClick={closeAll}
           aria-hidden="true"
         />
