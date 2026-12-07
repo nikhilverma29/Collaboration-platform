@@ -664,7 +664,7 @@ export function DashboardPage() {
         {/* ── Left Column (60% Width) — Execution & Continuity ─────────────── */}
         <div className="home-col-left">
           {/* A. MY TASKS (Hero Card) */}
-          <div className="home-card">
+          <div className="home-card home-card--hero">
             <div className="home-card-header">
               <div className="home-card-title">
                 <span>My tasks</span>
@@ -1013,7 +1013,7 @@ export function DashboardPage() {
           </div>
 
           {/* C. ASSIGNED BY ME */}
-          <div className="home-card">
+          <div className="home-card home-card--quiet">
             <div className="home-card-header">
               <div className="home-card-title">
                 <span>Assigned by me</span>

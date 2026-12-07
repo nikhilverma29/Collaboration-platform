@@ -315,16 +315,16 @@
   /* ── 4-Layer Surface Elevation Stack ── */
   --surface-base: #0A0A0A;          /* Recessed main workspace canvas well */
   --surface-sidebar: #111111;       /* Secondary sidebar panel (Tasks/Chat/Docs) */
-  --surface-card: #141414;          /* Cards, Kanban columns, panels */
-  --surface-elevated: #1C1C1C;      /* Elevated items inside cards & topbar pills */
-  --surface-card-hover: #222222;    /* Hover state */
+  --surface-card: #161616;          /* Cards, Kanban columns, panels */
+  --surface-elevated: #1F1F1F;      /* Elevated items inside cards & topbar pills */
+  --surface-card-hover: #262626;    /* Hover state */
   --surface-overlay: #222832;       /* Modals & popovers */
   --surface-overlay-hover: #29303c;
   --surface-subtle: rgba(255, 255, 255, 0.04);
 
   /* ── Hairline Translucent Borders ── */
   --border-subtle: rgba(255, 255, 255, 0.06);     /* Dividers, inner section lines */
-  --border-card: rgba(255, 255, 255, 0.09);       /* Cards, column boundaries */
+  --border-card: rgba(255, 255, 255, 0.11);       /* Cards, column boundaries */
   --border-elevated: rgba(255, 255, 255, 0.13);   /* Active inputs, modals, popovers */
   --border-brand: rgba(245, 158, 11, 0.4);        /* Amber brand active border */
 
@@ -5141,13 +5141,68 @@ html.dark .topbar {
   flex-direction: column;
 }
 
+.dark .home-card {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+/* Tier 1 — Dominant Hero Card */
+.dark .home-card--hero {
+  background: #1A1A1A;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+:root:not(.dark) .home-card--hero {
+  border-color: var(--border-zone);
+  box-shadow: var(--shadow-md);
+}
+.home-card--hero .home-card-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.home-card--hero .home-task-title {
+  font-weight: 600;
+}
+
+/* Tier 3 — Quiet Subordinate Card */
+.dark .home-card--quiet {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+:root:not(.dark) .home-card--quiet {
+  background: rgba(0, 0, 0, 0.015);
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+.dark .home-card--quiet:hover {
+  border-color: rgba(255, 255, 255, 0.10);
+}
+.home-card--quiet .home-card-header {
+  padding: 0.6875rem 1rem 0.1875rem;
+}
+.home-card--quiet .home-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.home-card--quiet .home-card-action {
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+.home-card--quiet .home-assigned-compact-empty {
+  padding: 0.375rem 1rem 0.6875rem;
+  font-size: 13.5px;
+  color: var(--text-tertiary);
+}
+
 .home-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-1);
+  padding: 0.875rem 1rem 0.375rem;
+  border-bottom: none;
+  background: transparent;
 }
 
 .home-card-title {
@@ -5199,7 +5254,7 @@ html.dark .topbar {
 .home-task-group-label {
   font-size: 13px;
   font-weight: 600;
-  padding: 0.5rem 1rem 0.25rem;
+  padding: 0.375rem 1rem 0.25rem;
   letter-spacing: 0.02em;
   color: var(--text-tertiary);
 }
@@ -5237,8 +5292,10 @@ html.dark .topbar {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
+  margin: 0.125rem 0.5rem;
+  padding: 0.5625rem 0.625rem;
+  border-bottom: none;
+  border-radius: 0.5rem;
   cursor: pointer;
   transition: background var(--duration-fast) var(--ease-standard);
 }
@@ -5377,7 +5434,7 @@ html.dark .topbar {
   gap: 0.25rem;
   font-size: 13px;
   color: var(--text-tertiary);
-  background: var(--surface-1);
+  background: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: 0.25rem;
   padding: 2px 7px;
@@ -5393,27 +5450,30 @@ html.dark .topbar {
 
 /* Inline Add Task */
 .home-inline-add {
-  padding: 0.5rem 1rem;
-  background: var(--surface-card);
-  border-top: 1px solid var(--border-subtle);
+  padding: 0.25rem 0.5rem 0.625rem;
+  background: transparent;
+  border-top: none;
 }
 
 .home-inline-add-btn {
   display: flex;
   align-items: center;
   gap: 0.375rem;
+  width: 100%;
   background: none;
   border: none;
   color: var(--text-tertiary);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  padding: 0.25rem 0;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
   font-family: inherit;
-  transition: color var(--duration-fast) var(--ease-standard);
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 .home-inline-add-btn:hover {
-  color: var(--accent-brand);
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .home-inline-add-form {
@@ -5470,7 +5530,7 @@ html.dark .topbar {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.75rem;
-  padding: 0.875rem 1rem;
+  padding: 0.5rem 1rem 0.75rem;
 }
 
 .home-jump-card {
@@ -5550,28 +5610,41 @@ html.dark .topbar {
 .home-inbox-list {
   display: flex;
   flex-direction: column;
-  padding: 0.375rem 0.5rem;
+  padding: 0.25rem 0.5rem 0.5rem;
   gap: 0.125rem;
 }
 
 /* ── Home inbox item rich row ── */
 .home-inbox-item {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
   background: transparent;
   border: none;
-  border-bottom: 1px solid var(--border-subtle);
-  padding: 0.75rem 0.5rem;
+  border-bottom: none;
+  padding: 0.625rem 0.5rem;
   cursor: pointer;
   transition: background var(--duration-fast) var(--ease-standard);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 0.5rem;
 }
-.home-inbox-item:last-child {
-  border-bottom: none;
+.home-inbox-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(0.5rem + 28px + 0.75rem);
+  right: 0.5rem;
+  bottom: -1px;
+  height: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 .home-inbox-item:hover {
   background: var(--surface-hover);
+}
+.home-inbox-item:hover::after,
+.home-inbox-item:has(+ .home-inbox-item:hover)::after {
+  opacity: 0;
 }
 
 /* Avatar container with unread dot */
@@ -5687,8 +5760,10 @@ html.dark .topbar {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
+  margin: 0.125rem 0.5rem;
+  padding: 0.5rem 0.5rem;
+  border-bottom: none;
+  border-radius: 0.5rem;
   cursor: pointer;
   transition: background var(--duration-fast) var(--ease-standard);
 }
@@ -5749,20 +5824,22 @@ html.dark .topbar {
 .home-health-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 0.25rem 1rem;
+  gap: 0.125rem;
+  padding: 0.25rem 0.5rem 0.5rem;
 }
 
 .home-health-item {
   display: flex;
   flex-direction: column;
   gap: 0.3125rem;
-  padding: 0.625rem 0.25rem;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.5625rem 0.5rem;
+  border-bottom: none;
+  border-radius: 0.5rem;
+  transition: background var(--duration-fast) var(--ease-standard);
 }
 
-.home-health-item:last-child {
-  border-bottom: none;
+.home-health-item:hover {
+  background: var(--surface-hover);
 }
 
 .home-health-row-top {
