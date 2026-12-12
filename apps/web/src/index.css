@@ -129,7 +129,7 @@
   --surface-overlay-hover:     oklch(0.980 0.002 260);
   --scrim-backdrop:            rgba(0, 0, 0, 0.45);
   --surface-subtle:            rgba(0, 0, 0, 0.02);
-  --surface-base:              oklch(0.945 0.002 260);
+  --surface-base:              oklch(0.915 0.003 260);
   --text-primary:              oklch(0.120 0 0);
   --text-secondary:            oklch(0.400 0.005 265);
   --text-tertiary:             oklch(0.560 0.004 265);
@@ -601,6 +601,7 @@ img, svg, video { display: block; max-width: 100%; }
 }
 
 :root:not(.dark) .workspace-card {
+  background: var(--surface-base);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: none;
 }
