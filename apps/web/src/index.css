@@ -1552,6 +1552,10 @@ html.dark .topbar {
   animation: slideInUp var(--duration-base) var(--ease-spring) both;
 }
 
+.dark .topbar-popover {
+  background: #0A0A0A;
+}
+
 :root:not(.dark) .topbar-popover {
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.12);
