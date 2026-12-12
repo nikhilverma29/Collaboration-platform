@@ -318,8 +318,9 @@
   --surface-card: #161616;          /* Cards, Kanban columns, panels */
   --surface-elevated: #1F1F1F;      /* Elevated items inside cards & topbar pills */
   --surface-card-hover: #262626;    /* Hover state */
-  --surface-overlay: #222832;       /* Modals & popovers */
-  --surface-overlay-hover: #29303c;
+  --surface-overlay: #1A1A1A;       /* Modals & popovers */
+  --surface-overlay-hover: #242424;
+  --scrim-backdrop: rgba(0, 0, 0, 0.52);
   --surface-subtle: rgba(255, 255, 255, 0.04);
 
   /* ── Hairline Translucent Borders ── */
@@ -370,7 +371,7 @@
   --surface-content:           var(--surface-base);
   --surface-1:                 var(--surface-card);
   --surface-hover:             var(--surface-card-hover);
-  --surface-active:            var(--surface-overlay);
+  --surface-active:            #2A2A2A;
 
   --border-zone:               var(--border-card);
   --border-strong:             var(--border-elevated);

@@ -764,7 +764,7 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
 
   return (
     <>
-      <div style={{ position: 'fixed', inset: 0, background: 'var(--surface-overlay)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
+      <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim-backdrop)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
       <div className="modal" role="dialog" aria-label="Create task" style={{ zIndex: 301 }}>
         <div className="modal-header">
           <span className="modal-title">New Task</span>
@@ -855,7 +855,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
 
   return (
     <>
-      <div style={{ position: 'fixed', inset: 0, background: 'var(--surface-overlay)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
+      <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim-backdrop)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
       <div className="modal" role="dialog" aria-label="Create project" style={{ zIndex: 301, maxWidth: '26rem' }}>
         <div className="modal-header">
           <span className="modal-title">New Project</span>

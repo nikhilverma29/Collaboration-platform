@@ -559,7 +559,7 @@ function CreateChannelModal({ onClose, onCreated }: { onClose: () => void; onCre
 
   return (
     <>
-      <div style={{ position: 'fixed', inset: 0, background: 'var(--surface-overlay)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
+      <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim-backdrop)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
       <div className="modal" role="dialog" style={{ zIndex: 301, maxWidth: '26rem' }}>
         <div className="modal-header">
           <span className="modal-title">New Channel</span>
@@ -648,7 +648,7 @@ function CreateDMModal({ onClose, onCreated }: { onClose: () => void; onCreated:
 
   return (
     <>
-      <div style={{ position: 'fixed', inset: 0, background: 'var(--surface-overlay)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
+      <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim-backdrop)', zIndex: 300, backdropFilter: 'blur(3px)' }} onClick={onClose} />
       <div className="modal" role="dialog" aria-label="New Direct Message" style={{ zIndex: 301, maxWidth: '26rem' }}>
         <div className="modal-header">
           <span className="modal-title">New Direct Message</span>
@@ -824,7 +824,7 @@ function MsgToTaskModal({ message, onClose, onCreated }: MsgToTaskModalProps) {
         style={{
           position: 'fixed',
           inset: 0,
-          background: 'var(--surface-overlay)',
+          background: 'var(--scrim-backdrop)',
           zIndex: 300,
           backdropFilter: 'blur(3px)',
         }}

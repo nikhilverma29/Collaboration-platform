@@ -410,7 +410,7 @@ function MembersSection() {
       {/* Confirm remove dialog */}
       {confirmRemove && (
         <>
-          <div style={{ position: 'fixed', inset: 0, background: 'var(--surface-overlay)', zIndex: 300, backdropFilter: 'blur(3px)' }}
+          <div style={{ position: 'fixed', inset: 0, background: 'var(--scrim-backdrop)', zIndex: 300, backdropFilter: 'blur(3px)' }}
             onClick={() => setConfirmRemove(null)} />
           <div className="modal" style={{ zIndex: 301, maxWidth: '24rem' }}>
             <div className="modal-header">

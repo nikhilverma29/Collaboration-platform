@@ -236,35 +236,44 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       <div
         style={{
           position: 'fixed', inset: 0,
-          background: 'var(--surface-overlay)',
+          background: 'var(--scrim-backdrop)',
           zIndex: 200,
-          backdropFilter: 'blur(4px)',
-          WebkitBackdropFilter: 'blur(4px)',
+          backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)',
         }}
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Panel */}
+      {/* Centered Panel Container */}
       <div
-        role="dialog"
-        aria-label="Command palette"
-        aria-modal="true"
         style={{
           position: 'fixed',
-          top: '12vh',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: 'min(38rem, calc(100vw - 2rem))',
+          inset: 0,
           zIndex: 201,
-          background: 'var(--surface-elevated)',
-          border: '1px solid var(--border-card)',
-          borderRadius: '0.875rem',
-          boxShadow: 'var(--shadow-xl)',
-          overflow: 'hidden',
-          animation: 'slideInUp 0.18s var(--ease-spring) both',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'flex-start',
+          paddingTop: '12vh',
+          paddingInline: '1rem',
+          pointerEvents: 'none',
         }}
       >
+        <div
+          role="dialog"
+          aria-label="Command palette"
+          aria-modal="true"
+          style={{
+            width: 'min(38rem, 100%)',
+            background: 'var(--surface-overlay)',
+            border: '1px solid var(--border-elevated)',
+            borderRadius: '0.875rem',
+            boxShadow: 'var(--shadow-xl)',
+            overflow: 'hidden',
+            pointerEvents: 'auto',
+            animation: 'slideInUp 0.18s var(--ease-spring) both',
+          }}
+        >
         {/* Search input */}
         <div style={{
           display: 'flex',
@@ -422,6 +431,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               {label}
             </span>
           ))}
+        </div>
         </div>
       </div>
     </>
