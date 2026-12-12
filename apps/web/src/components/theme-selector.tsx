@@ -109,7 +109,7 @@ export function ThemeSelector({ compact = false, onSelect }: ThemeSelectorProps)
               borderRadius: '0.3125rem',
               border: 'none',
               cursor: 'pointer',
-              fontSize: '0.75rem',
+              fontSize: '13px',
               fontWeight: isActive ? 600 : 400,
               color: isActive ? 'var(--accent-brand)' : 'var(--text-secondary)',
               background: isActive ? 'var(--accent-ghost)' : 'transparent',

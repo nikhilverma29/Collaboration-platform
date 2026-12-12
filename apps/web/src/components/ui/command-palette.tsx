@@ -293,7 +293,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               background: 'none',
               border: 'none',
               outline: 'none',
-              fontSize: '0.9375rem',
+              fontSize: '15px',
               color: 'var(--text-primary)',
             }}
             aria-label="Search"
@@ -303,7 +303,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             borderRadius: '0.25rem',
             background: 'var(--surface-hover)',
             border: '1px solid var(--border-zone)',
-            fontSize: '0.625rem',
+            fontSize: '11.5px',
             fontWeight: 600,
             color: 'var(--text-tertiary)',
             fontFamily: 'inherit',
@@ -320,7 +320,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             <div style={{
               padding: '2rem 1rem',
               textAlign: 'center',
-              fontSize: '0.8125rem',
+              fontSize: '14px',
               color: 'var(--text-tertiary)',
             }}>
               No results for "{query}"
@@ -331,11 +331,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             <div key={group}>
               <div style={{
                 padding: '0.375rem 0.625rem 0.1875rem',
-                fontSize: '0.625rem',
+                fontSize: '12px',
                 fontWeight: 600,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: 'var(--text-disabled)',
+                color: 'var(--text-tertiary)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.375rem',
@@ -386,11 +384,11 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     </div>
 
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '0.8125rem', fontWeight: 450, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: '14.5px', fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {item.label}
                       </div>
                       {item.description && (
-                        <div style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', marginTop: '0.0625rem' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--text-tertiary)', marginTop: '0.0625rem' }}>
                           {item.description}
                         </div>
                       )}
@@ -413,8 +411,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           gap: '1rem',
           padding: '0.5rem 1rem',
           borderTop: '1px solid var(--border-subtle)',
-          fontSize: '0.6875rem',
-          color: 'var(--text-disabled)',
+          fontSize: '12.5px',
+          color: 'var(--text-tertiary)',
         }}>
           {[['↑↓', 'navigate'], ['↵', 'open'], ['esc', 'close']].map(([key, label]) => (
             <span key={label} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
@@ -423,7 +421,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                 borderRadius: '0.25rem',
                 background: 'var(--surface-hover)',
                 border: '1px solid var(--border-zone)',
-                fontSize: '0.625rem',
+                fontSize: '11.5px',
                 fontWeight: 600,
                 color: 'var(--text-tertiary)',
                 fontFamily: 'inherit',

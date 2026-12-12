@@ -218,7 +218,7 @@ function ChannelsSection({ filter }: { filter: string }) {
           {!channelsLoading && !channelsError && filteredChannels.length === 0 && (
             <button
               className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', paddingLeft: '1.25rem', gap: '0.375rem' }}
+              style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '1.25rem', gap: '0.375rem' }}
               onClick={(e) => {
                 e.stopPropagation()
                 setShowCreateChannel(true)
@@ -248,7 +248,7 @@ function ChannelsSection({ filter }: { filter: string }) {
                 {isPrivate ? (
                   <Lock size={12} strokeWidth={1.75} style={{ flexShrink: 0, color: isActive ? 'var(--accent-brand)' : 'var(--text-disabled)' }} />
                 ) : (
-                  <span style={{ flexShrink: 0, fontSize: '0.8125rem', fontWeight: 600, color: isActive ? 'var(--accent-brand)' : 'var(--text-disabled)', lineHeight: 1 }}>#</span>
+                  <span style={{ flexShrink: 0, fontSize: '14px', fontWeight: 600, color: isActive ? 'var(--accent-brand)' : 'var(--text-disabled)', lineHeight: 1 }}>#</span>
                 )}
                 <span className="sidebar-item-label">{ch.name}</span>
                 <ItemBadge unread={unread} />
@@ -312,7 +312,7 @@ function DmSection({ filter }: { filter: string }) {
           {filteredDms.length === 0 && !filter && (
             <button
               className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', paddingLeft: '1.25rem', gap: '0.375rem' }}
+              style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '1.25rem', gap: '0.375rem' }}
               onClick={() => navigate('/workspace/chat?action=new-dm')}
               title="Start a new direct message"
             >
@@ -324,7 +324,7 @@ function DmSection({ filter }: { filter: string }) {
           {filteredDms.length === 0 && filter && (
             <button
               className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', paddingLeft: '1.25rem', gap: '0.375rem' }}
+              style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '1.25rem', gap: '0.375rem' }}
               onClick={() => navigate('/workspace/chat?action=new-dm')}
               title="No matching conversations — start a new message"
             >
@@ -590,7 +590,7 @@ function ProjectsSection() {
       {!projectsLoading && !projectsError && projects.length === 0 && (
         <button
           className="sidebar-nav-item"
-          style={{ paddingLeft: '0.625rem', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}
+          style={{ paddingLeft: '0.625rem', color: 'var(--text-tertiary)', fontSize: '13px' }}
           onClick={() => navigate('/workspace/tasks?action=new-project')}
           title="Create your first project"
         >
@@ -740,7 +740,7 @@ function FoldersSection() {
           {folders.length === 0 && (
             <button
               className="sidebar-nav-item"
-              style={{ paddingLeft: '1.25rem', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}
+              style={{ paddingLeft: '1.25rem', color: 'var(--text-tertiary)', fontSize: '13px' }}
               onClick={handleCreate}
               title="Create your first folder"
             >
@@ -958,7 +958,7 @@ function AiSidebarContent() {
             gap: '0.5rem',
             color: 'var(--accent-brand, #f59e0b)',
             fontWeight: 500,
-            fontSize: '0.8125rem',
+            fontSize: '14px',
           }}
           title="Start a new AI conversation"
           onClick={handleNewChat}
@@ -978,7 +978,7 @@ function AiSidebarContent() {
           /* Empty state */
           <button
             className="sidebar-nav-item"
-            style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', paddingLeft: '0.5rem', gap: '0.375rem' }}
+            style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '0.5rem', gap: '0.375rem' }}
             onClick={handleNewChat}
             title="Start your first conversation"
           >
@@ -1028,7 +1028,7 @@ function AiSidebarContent() {
                   >
                     {session.title}
                   </span>
-                  <span style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', lineHeight: 1 }}>
+                  <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', lineHeight: 1 }}>
                     {session.timeLabel}
                   </span>
                 </span>

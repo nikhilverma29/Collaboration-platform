@@ -224,7 +224,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           <Search size={13} strokeWidth={1.75} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
           <span className="topbar-search-placeholder">Search Syncra or jump to anything…</span>
           <span className="topbar-search-kbd">
-            {isMac ? <Command size={10} strokeWidth={1.75} /> : <span style={{ fontSize: '0.625rem', fontWeight: 600 }}>Ctrl</span>}
+            {isMac ? <Command size={10} strokeWidth={1.75} /> : <span style={{ fontSize: '11.5px', fontWeight: 600 }}>Ctrl</span>}
             <span>K</span>
           </span>
         </button>
@@ -269,10 +269,10 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="topbar-popover-header">
-                <span style={{ fontWeight: 600, fontSize: '0.8125rem' }}>Notifications</span>
+                <span style={{ fontWeight: 600, fontSize: '15px' }}>Notifications</span>
                 {unreadCount > 0 && (
                   <button
-                    style={{ fontSize: '0.6875rem', color: 'var(--accent-brand)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}
+                    style={{ fontSize: '13px', color: 'var(--accent-brand)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}
                     onClick={handleMarkAllRead}
                   >
                     Mark all read
@@ -282,14 +282,14 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
 
               <div style={{ maxHeight: '20rem', overflowY: 'auto' }}>
                 {notifsLoading && notifications.length === 0 && (
-                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>
+                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '13.5px' }}>
                     <Loader2 size={16} className="animate-spin" style={{ margin: '0 auto 0.375rem', color: 'var(--accent-brand)' }} />
                     Loading notifications…
                   </div>
                 )}
 
                 {!notifsLoading && notifications.length === 0 && (
-                  <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>
+                  <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '13.5px' }}>
                     <Bell size={20} strokeWidth={1.5} style={{ color: 'var(--text-disabled)', margin: '0 auto 0.5rem', display: 'block' }} />
                     No notifications yet
                   </div>
@@ -304,15 +304,15 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
                   >
                     {!n.isRead && <span className="topbar-notif-dot" />}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: '0.75rem', color: 'var(--text-primary)', lineHeight: 1.4, margin: 0, fontWeight: !n.isRead ? 600 : 400 }}>
+                      <p style={{ fontSize: '14px', color: 'var(--text-primary)', lineHeight: 1.4, margin: 0, fontWeight: !n.isRead ? 600 : 400 }}>
                         {n.title}
                       </p>
                       {n.body && (
-                        <p style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)', margin: '0.125rem 0 0', lineHeight: 1.3 }}>
+                        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0.125rem 0 0', lineHeight: 1.3 }}>
                           {n.body}
                         </p>
                       )}
-                      <p style={{ fontSize: '0.625rem', color: 'var(--text-disabled)', margin: '0.1875rem 0 0' }}>
+                      <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', margin: '0.1875rem 0 0' }}>
                         {new Date(n.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
@@ -342,13 +342,13 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           {createOpen && (
             <div
               className="topbar-popover"
-              style={{ width: '13rem', right: 0 }}
+              style={{ width: '14.5rem', right: 0 }}
               role="menu"
               aria-label="Create actions"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="topbar-popover-header" style={{ paddingBottom: '0.25rem' }}>
-                <span style={{ fontWeight: 600, fontSize: '0.6875rem', color: 'var(--text-tertiary)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Create</span>
+                <span style={{ fontWeight: 600, fontSize: '12.5px', color: 'var(--text-tertiary)', letterSpacing: '0.01em' }}>Create</span>
               </div>
               {CREATE_ITEMS.map(({ icon: Icon, label, shortcut }) => (
                 <button
@@ -383,7 +383,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           {profileOpen && (
             <div
               className="topbar-popover"
-              style={{ width: '15rem', right: 0 }}
+              style={{ width: '16rem', right: 0 }}
               role="dialog"
               aria-label="Profile and preferences"
               onClick={(e) => e.stopPropagation()}
@@ -391,14 +391,14 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
               {/* User identity */}
               <div className="topbar-popover-header" style={{ paddingBottom: '0.375rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <div className="topbar-profile-btn" style={{ width: '2rem', height: '2rem', fontSize: '0.5625rem', cursor: 'default', flexShrink: 0 }}>
+                  <div className="topbar-profile-btn" style={{ width: '2rem', height: '2rem', fontSize: '13px', cursor: 'default', flexShrink: 0 }}>
                     {userInitials}
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {user?.displayName ?? 'Profile'}
                     </div>
-                    <div style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {user?.email ?? ''}
                     </div>
                   </div>
@@ -409,7 +409,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
 
               {/* Theme toggle — Appearance section */}
               <div style={{ padding: '0.25rem 0.625rem 0.375rem' }}>
-                <div style={{ fontSize: '0.5625rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-disabled)', marginBottom: '0.375rem' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '0.375rem' }}>
                   Appearance
                 </div>
                 <ThemeSelector onSelect={closeAll} />
@@ -486,7 +486,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Users size={16} style={{ color: 'var(--accent-brand)' }} />
-                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                <span style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
                   Invite to {activeWorkspace?.name ?? 'Workspace'}
                 </span>
               </div>
@@ -499,7 +499,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
               </button>
             </div>
 
-            <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 1rem' }}>
+            <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 1rem' }}>
               Share this workspace invite code with teammates so they can join this workspace directly:
             </p>
 
@@ -514,7 +514,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
                   border: '1px solid var(--border-subtle)',
                   borderRadius: '0.375rem',
                   padding: '0.375rem 0.625rem',
-                  fontSize: '0.8125rem',
+                  fontSize: '14px',
                   fontFamily: 'var(--font-mono, monospace)',
                   color: 'var(--text-primary)',
                   letterSpacing: '0.02em',
@@ -543,7 +543,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
                 type="button"
                 onClick={() => setInviteModalOpen(false)}
                 className="topbar-btn"
-                style={{ fontSize: '0.75rem' }}
+                style={{ fontSize: '13.5px' }}
               >
                 Done
               </button>
