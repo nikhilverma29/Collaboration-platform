@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/db";
 import { CreateTaskInput, UpdateTaskInput, MoveTaskInput, TaskFilterQuery } from "@syncra/validators";
-import { Prisma } from "@prisma/client";
+import { Prisma, TaskStatus } from "@prisma/client";
 
 export class TaskService {
   
@@ -165,25 +165,61 @@ export class TaskService {
   static async move(taskId: string, workspaceId: string, actorId: string, data: MoveTaskInput) {
     return prisma.$transaction(async (tx) => {
       const oldTask = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
-      
+
       const newColumnId = data.columnId || oldTask.columnId;
       const changedColumn = oldTask.columnId !== newColumnId;
+
+      let mappedStatus: TaskStatus | undefined;
+      if (changedColumn) {
+        const targetColumn = await tx.column.findUnique({
+          where: { id: newColumnId },
+          select: { name: true },
+        });
+        if (targetColumn) {
+          const lower = targetColumn.name.toLowerCase();
+          if (lower.includes("to do") || lower.includes("todo") || lower.includes("backlog")) {
+            mappedStatus = "TODO";
+          } else if (lower.includes("progress") || lower.includes("doing") || lower.includes("active")) {
+            mappedStatus = "IN_PROGRESS";
+          } else if (lower.includes("review") || lower.includes("testing") || lower.includes("qa")) {
+            mappedStatus = "IN_REVIEW";
+          } else if (lower.includes("done") || lower.includes("complete") || lower.includes("finish")) {
+            mappedStatus = "DONE";
+          }
+        }
+      }
 
       const task = await tx.task.update({
         where: { id: taskId, workspaceId },
         data: {
           columnId: newColumnId,
           position: data.position,
-        }
+          ...(mappedStatus ? { status: mappedStatus } : {}),
+        },
+        include: {
+          assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+        },
       });
 
+      const historyEntries: Prisma.TaskHistoryCreateManyInput[] = [];
       if (changedColumn) {
-        await tx.taskHistory.create({
-          data: {
-            taskId, actorId, action: "MOVED",
-            metadata: { fromColumn: oldTask.columnId, toColumn: newColumnId }
-          }
+        historyEntries.push({
+          taskId,
+          actorId,
+          action: "MOVED",
+          metadata: { fromColumn: oldTask.columnId, toColumn: newColumnId },
         });
+      }
+      if (mappedStatus && oldTask.status !== task.status) {
+        historyEntries.push({
+          taskId,
+          actorId,
+          action: "STATUS_CHANGED",
+          metadata: { from: oldTask.status, to: task.status },
+        });
+      }
+      if (historyEntries.length > 0) {
+        await tx.taskHistory.createMany({ data: historyEntries });
       }
 
       return task;

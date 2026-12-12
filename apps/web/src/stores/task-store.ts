@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { projectsApi, tasksApi, boardsApi, subtasksApi, commentsApi } from '@/lib/tasks-api'
-import type { Project, Task, Board, Column, CreateTaskInput, UpdateTaskInput } from '@/types'
+import type { Project, Task, Board, Column, TaskStatus, CreateTaskInput, UpdateTaskInput } from '@/types'
 
 // ---------------------------------------------------------------------------
 // Subtask & Comment types
@@ -260,11 +260,23 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   moveTask: async (taskId, fromColumnId, toColumnId, position) => {
-    // Optimistic update
+    const prevTasksByColumn = get().tasksByColumn
+    const prevSelectedTask = get().selectedTask
+
+    // Optimistic update (also infer status if moving to a recognized workflow column)
     set((s) => {
       const task = (s.tasksByColumn[fromColumnId] ?? []).find((t) => t.id === taskId)
       if (!task) return s
-      const updated = { ...task, columnId: toColumnId, position }
+      const toCol = s.columns.find((c) => c.id === toColumnId)
+      let nextStatus: TaskStatus = task.status
+      if (toCol && toColumnId !== fromColumnId) {
+        const lower = toCol.name.toLowerCase()
+        if (lower.includes('to do') || lower.includes('todo') || lower.includes('backlog')) nextStatus = 'TODO'
+        else if (lower.includes('progress') || lower.includes('doing') || lower.includes('active')) nextStatus = 'IN_PROGRESS'
+        else if (lower.includes('review') || lower.includes('testing') || lower.includes('qa')) nextStatus = 'IN_REVIEW'
+        else if (lower.includes('done') || lower.includes('complete') || lower.includes('finish')) nextStatus = 'DONE'
+      }
+      const updated = { ...task, columnId: toColumnId, position, status: nextStatus }
       const fromList = (s.tasksByColumn[fromColumnId] ?? []).filter((t) => t.id !== taskId)
       const toList   = toColumnId === fromColumnId ? fromList : [...(s.tasksByColumn[toColumnId] ?? [])]
       toList.push(updated)
@@ -275,10 +287,25 @@ export const useTaskStore = create<TaskState>((set, get) => ({
           [fromColumnId]: fromList,
           [toColumnId]:   toList,
         },
+        selectedTask: s.selectedTask?.id === taskId ? updated : s.selectedTask,
       }
     })
-    // Persist
-    await tasksApi.move(taskId, { columnId: toColumnId !== fromColumnId ? toColumnId : undefined, position })
+    // Persist and reconcile server task (columnId, position, status, assignee)
+    try {
+      const serverTask = await tasksApi.move(taskId, { columnId: toColumnId !== fromColumnId ? toColumnId : undefined, position })
+      set((s) => ({
+        tasksByColumn: {
+          ...s.tasksByColumn,
+          [serverTask.columnId]: (s.tasksByColumn[serverTask.columnId] ?? []).map((t) =>
+            t.id === taskId ? serverTask : t
+          ),
+        },
+        selectedTask: s.selectedTask?.id === taskId ? serverTask : s.selectedTask,
+      }))
+    } catch (err) {
+      set({ tasksByColumn: prevTasksByColumn, selectedTask: prevSelectedTask })
+      throw err
+    }
   },
 
   deleteTask: async (taskId, columnId) => {

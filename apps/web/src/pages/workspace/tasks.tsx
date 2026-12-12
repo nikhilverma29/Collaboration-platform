@@ -43,7 +43,7 @@ const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; icon
 const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: React.ElementType }> = {
   TODO:        { label: 'To Do',       color: 'var(--text-tertiary)',    icon: Circle },
   IN_PROGRESS: { label: 'In Progress', color: 'var(--accent-brand)',     icon: Clock },
-  IN_REVIEW:   { label: 'In Review',   color: 'var(--priority-high)',    icon: Circle },
+  IN_REVIEW:   { label: 'In Review',   color: '#6366f1',                 icon: Circle },
   DONE:        { label: 'Done',        color: 'var(--success)',          icon: CheckCircle2 },
   CANCELLED:   { label: 'Cancelled',   color: 'var(--text-disabled)',    icon: X },
 }
@@ -51,6 +51,20 @@ const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: Re
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function inferStatusFromColumnName(name: string): TaskStatus | undefined {
+  const lower = name.toLowerCase()
+  if (lower.includes('to do') || lower.includes('todo') || lower.includes('backlog')) return 'TODO'
+  if (lower.includes('progress') || lower.includes('doing') || lower.includes('active')) return 'IN_PROGRESS'
+  if (lower.includes('review') || lower.includes('testing') || lower.includes('qa')) return 'IN_REVIEW'
+  if (lower.includes('done') || lower.includes('complete') || lower.includes('finish')) return 'DONE'
+  return undefined
+}
+
+function isDoneColumnName(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower.includes('done') || lower.includes('complete') || lower.includes('finish')
+}
 
 function PriorityBadge({ priority }: { priority: TaskPriority }) {
   const cfg = PRIORITY_CONFIG[priority]
@@ -73,7 +87,13 @@ function DueDateBadge({ dueDate, done }: { dueDate: string; done: boolean }) {
   const now = new Date()
   const overdue = !done && d < now
   const today   = !done && d.toDateString() === now.toDateString()
-  const color   = overdue ? 'var(--error)' : today ? 'var(--priority-high)' : 'var(--text-tertiary)'
+  const color   = done
+    ? 'var(--text-disabled)'
+    : overdue
+    ? 'var(--error)'
+    : today
+    ? 'var(--priority-high)'
+    : 'var(--text-tertiary)'
   return (
     <span style={{ fontSize: '12px', fontWeight: 500, color }}>
       {d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
@@ -103,8 +123,9 @@ function UserAvatar({ initials, name, size = 20 }: { initials?: string; name?: s
 
 function TaskCard({
   task,
+  isDoneColumn,
   onSelect,
-  onStatusChange,
+  onToggleComplete,
   isDragging,
   dropTargetEdge,
   onDragStart,
@@ -113,8 +134,9 @@ function TaskCard({
   onDropCard,
 }: {
   task: Task
+  isDoneColumn?: boolean
   onSelect: (t: Task) => void
-  onStatusChange: (taskId: string, status: TaskStatus) => void
+  onToggleComplete: (task: Task, currentlyDone: boolean) => void
   isDragging?: boolean
   dropTargetEdge?: 'top' | 'bottom' | null
   onDragStart: (taskId: string) => void
@@ -122,7 +144,7 @@ function TaskCard({
   onDragOverCard: (taskId: string, edge: 'top' | 'bottom') => void
   onDropCard: (taskId: string) => void
 }) {
-  const done = task.status === 'DONE' || task.status === 'CANCELLED'
+  const done = task.status === 'DONE' || task.status === 'CANCELLED' || Boolean(isDoneColumn)
   const assigneeInitials = task.assignee?.displayName
     ?.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase() ?? '?'
   const taskCode = task.seqId != null
@@ -137,7 +159,7 @@ function TaskCard({
 
   return (
     <div
-      className={`task-card${isDragging ? ' is-dragging' : ''}${
+      className={`task-card${done ? ' is-done' : ''}${isDragging ? ' is-dragging' : ''}${
         dropTargetEdge === 'top' ? ' drop-target-top' : dropTargetEdge === 'bottom' ? ' drop-target-bottom' : ''
       }`}
       onClick={() => onSelect(task)}
@@ -161,23 +183,21 @@ function TaskCard({
         onDropCard(task.id)
       }}
     >
-      {/* Header row: status dot + priority + menu */}
+      {/* Header row: completion checkbox + priority + menu */}
       <div className="task-card-header">
         <button
           type="button"
-          className="task-status-btn"
-          title={`Status: ${STATUS_CONFIG[task.status].label}`}
+          className={`task-status-btn${done ? ' checked' : ''}`}
+          title={done ? 'Mark incomplete' : 'Mark complete'}
+          aria-label={done ? 'Mark incomplete' : 'Mark complete'}
           onClick={(e) => {
             e.stopPropagation()
-            const statuses: TaskStatus[] = ['TODO','IN_PROGRESS','IN_REVIEW','DONE']
-            const idx = statuses.indexOf(task.status)
-            onStatusChange(task.id, statuses[(idx + 1) % statuses.length])
+            onToggleComplete(task, done)
           }}
-          style={{ color: STATUS_CONFIG[task.status].color }}
         >
-          {(() => { const Icon = STATUS_CONFIG[task.status].icon; return <Icon size={13} strokeWidth={1.75} /> })()}
+          {done && <Check size={10} strokeWidth={3} />}
         </button>
-        {(task.priority === 'URGENT' || task.priority === 'HIGH') && (
+        {!done && (task.priority === 'URGENT' || task.priority === 'HIGH') && (
           <PriorityBadge priority={task.priority} />
         )}
         <div style={{ flex: 1 }} />
@@ -276,7 +296,7 @@ function KanbanColumn({
   tasks,
   onAddTask,
   onSelectTask,
-  onStatusChange,
+  onToggleComplete,
   isFiltered,
   draggedTaskId,
   dragOverTarget,
@@ -292,7 +312,7 @@ function KanbanColumn({
   tasks: Task[]
   onAddTask: (columnId: string) => void
   onSelectTask: (t: Task) => void
-  onStatusChange: (taskId: string, status: TaskStatus) => void
+  onToggleComplete: (task: Task, currentlyDone: boolean) => void
   isFiltered?: boolean
   draggedTaskId: string | null
   dragOverTarget: { taskId: string; edge: 'top' | 'bottom' } | null
@@ -304,6 +324,8 @@ function KanbanColumn({
   onDragOverCol: (colId: string) => void
   onDropOnCol: (colId: string) => void
 }) {
+  const isDoneColumn = isDoneColumnName(column.name)
+
   return (
     <div className={`kanban-column${isDragOverCol ? ' is-drag-over' : ''}`}>
       {/* Column header */}
@@ -338,8 +360,9 @@ function KanbanColumn({
           <TaskCard
             key={task.id}
             task={task}
+            isDoneColumn={isDoneColumn}
             onSelect={onSelectTask}
-            onStatusChange={onStatusChange}
+            onToggleComplete={onToggleComplete}
             isDragging={draggedTaskId === task.id}
             dropTargetEdge={dragOverTarget?.taskId === task.id ? dragOverTarget.edge : null}
             onDragStart={onDragStartTask}
@@ -363,7 +386,7 @@ function KanbanColumn({
 const WORKFLOW_STAGES: { status: TaskStatus; label: string; color: string }[] = [
   { status: 'TODO',        label: 'TO DO',       color: 'var(--text-tertiary)' },
   { status: 'IN_PROGRESS', label: 'IN PROGRESS', color: 'var(--accent-brand)' },
-  { status: 'IN_REVIEW',   label: 'IN REVIEW',   color: 'var(--warning)' },
+  { status: 'IN_REVIEW',   label: 'IN REVIEW',   color: '#6366f1' },
   { status: 'DONE',        label: 'DONE',        color: 'var(--success)' },
 ]
 
@@ -376,8 +399,20 @@ function TableDueBadge({ dueDate, done }: { dueDate?: string | null; done: boole
   const isOverdue = !done && d < todayStart
   const isToday = !done && d >= todayStart && d <= todayEnd
 
-  const color = isOverdue ? 'var(--error)' : isToday ? 'var(--warning)' : 'var(--text-secondary)'
-  const bg = isOverdue ? 'rgba(239, 68, 68, 0.1)' : isToday ? 'rgba(245, 158, 11, 0.1)' : 'var(--surface-active)'
+  const color = done
+    ? 'var(--text-disabled)'
+    : isOverdue
+    ? 'var(--error)'
+    : isToday
+    ? 'var(--warning)'
+    : 'var(--text-secondary)'
+  const bg = done
+    ? 'transparent'
+    : isOverdue
+    ? 'rgba(239, 68, 68, 0.1)'
+    : isToday
+    ? 'rgba(245, 158, 11, 0.1)'
+    : 'var(--surface-active)'
   const text = isOverdue
     ? `Overdue · ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
     : isToday
@@ -395,8 +430,15 @@ function TableDueBadge({ dueDate, done }: { dueDate?: string | null; done: boole
   )
 }
 
-function TablePriorityBadge({ priority }: { priority: TaskPriority }) {
+function TablePriorityBadge({ priority, done }: { priority: TaskPriority; done?: boolean }) {
   const cfg = PRIORITY_CONFIG[priority]
+  if (done) {
+    return (
+      <span style={{ color: 'var(--text-disabled)', fontSize: '12.5px', fontWeight: 500 }}>
+        {cfg.label}
+      </span>
+    )
+  }
   const flagEmojis: Record<TaskPriority, string> = {
     URGENT: '🔴',
     HIGH:   '🟠',
@@ -441,14 +483,20 @@ function TableSubtaskIndicator({ taskId }: { taskId: string }) {
 
 function TaskTableRow({
   task,
+  isDone,
   onSelect,
   onToggleDone,
+  onStatusChange,
 }: {
   task: Task
+  isDone?: boolean
   onSelect: (t: Task) => void
-  onToggleDone: (t: Task) => void
+  onToggleDone: (t: Task, currentlyDone: boolean) => void
+  onStatusChange: (taskId: string, status: TaskStatus) => void
 }) {
-  const done = task.status === 'DONE' || task.status === 'CANCELLED'
+  const done = isDone ?? (task.status === 'DONE' || task.status === 'CANCELLED')
+  const displayStatus: TaskStatus = done && task.status !== 'DONE' && task.status !== 'CANCELLED' ? 'DONE' : task.status
+  const statusCfg = STATUS_CONFIG[displayStatus] ?? STATUS_CONFIG.TODO
   const taskCode = task.seqId != null
     ? `SYN-${task.seqId}`
     : `SYN-${task.id.slice(-6).toUpperCase()}`
@@ -468,7 +516,7 @@ function TaskTableRow({
         <button
           type="button"
           className={`task-table-checkbox${done ? ' checked' : ''}`}
-          onClick={() => onToggleDone(task)}
+          onClick={() => onToggleDone(task, done)}
           aria-label={done ? 'Mark incomplete' : 'Mark complete'}
         >
           {done && <Check size={10} strokeWidth={3} />}
@@ -483,7 +531,24 @@ function TaskTableRow({
         </span>
       </div>
 
-      {/* 3. Tags Column (Width: 150px) */}
+      {/* 3. Status Column */}
+      <div className="task-table-col col-status" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className={`task-table-status-pill${done ? ' done' : ''}`}
+          title="Click to cycle workflow status"
+          onClick={() => {
+            const idx = STATUS_ORDER.indexOf(displayStatus)
+            const nextStatus = STATUS_ORDER[(idx === -1 ? 0 : idx + 1) % STATUS_ORDER.length]
+            onStatusChange(task.id, nextStatus)
+          }}
+        >
+          <span className="task-table-status-dot" style={{ background: statusCfg.color }} />
+          <span>{statusCfg.label}</span>
+        </button>
+      </div>
+
+      {/* 4. Tags Column */}
       <div className="task-table-col col-tags">
         {(() => {
           const parsed = parseTags(task.labels)
@@ -544,12 +609,12 @@ function TaskTableRow({
         <TableDueBadge dueDate={task.dueDate} done={done} />
       </div>
 
-      {/* 6. Priority Column (Width: 120px) */}
+      {/* 7. Priority Column */}
       <div className="task-table-col col-priority">
-        <TablePriorityBadge priority={task.priority} />
+        <TablePriorityBadge priority={task.priority} done={done} />
       </div>
 
-      {/* 7. Subtasks Progress Column (Width: 90px) */}
+      {/* 8. Subtasks Progress Column */}
       <div className="task-table-col col-subtasks">
         <TableSubtaskIndicator taskId={task.id} />
       </div>
@@ -564,6 +629,7 @@ function TaskTableStatusSection({
   onToggleCollapse,
   onSelectTask,
   onToggleDone,
+  onStatusChange,
   isAdding,
   onStartAdd,
   onCancelAdd,
@@ -576,7 +642,8 @@ function TaskTableStatusSection({
   isCollapsed: boolean
   onToggleCollapse: () => void
   onSelectTask: (t: Task) => void
-  onToggleDone: (t: Task) => void
+  onToggleDone: (t: Task, currentlyDone: boolean) => void
+  onStatusChange: (taskId: string, status: TaskStatus) => void
   isAdding: boolean
   onStartAdd: () => void
   onCancelAdd: () => void
@@ -639,6 +706,7 @@ function TaskTableStatusSection({
           <div className="task-table-header" role="row">
             <div className="task-table-col col-check" />
             <div className="task-table-col col-title">Name</div>
+            <div className="task-table-col col-status">Status</div>
             <div className="task-table-col col-tags">Tags</div>
             <div className="task-table-col col-assignee">Assignee</div>
             <div className="task-table-col col-due">Due Date</div>
@@ -651,8 +719,10 @@ function TaskTableStatusSection({
             <TaskTableRow
               key={task.id}
               task={task}
+              isDone={stage.status === 'DONE' || task.status === 'DONE' || task.status === 'CANCELLED'}
               onSelect={onSelectTask}
               onToggleDone={onToggleDone}
+              onStatusChange={onStatusChange}
             />
           ))}
 
@@ -1112,6 +1182,11 @@ export function TasksPage() {
   }
 
   // ── Derived tasks grouped by workflow status for List View ────────────
+  const doneColumnIds = useMemo(
+    () => new Set(columns.filter(c => isDoneColumnName(c.name)).map(c => c.id)),
+    [columns]
+  )
+
   const tasksByStatus = useMemo(() => {
     const map: Record<TaskStatus, Task[]> = {
       TODO: [],
@@ -1122,8 +1197,12 @@ export function TasksPage() {
     }
     for (const tasks of Object.values(filteredTasksByColumn)) {
       for (const t of tasks) {
-        if (map[t.status]) {
-          map[t.status].push(t)
+        const effectiveStatus: TaskStatus =
+          doneColumnIds.has(t.columnId) && t.status !== 'DONE' && t.status !== 'CANCELLED'
+            ? 'DONE'
+            : t.status
+        if (map[effectiveStatus]) {
+          map[effectiveStatus].push(t)
         } else {
           map.TODO.push(t)
         }
@@ -1156,7 +1235,7 @@ export function TasksPage() {
     }
 
     return map
-  }, [filteredTasksByColumn, sortBy])
+  }, [filteredTasksByColumn, sortBy, doneColumnIds])
 
   // Filter display stages if status filter is active
   const displayStages = useMemo(() => {
@@ -1168,17 +1247,13 @@ export function TasksPage() {
     setCollapsedSections(prev => ({ ...prev, [status]: !prev[status] }))
   }
 
+  const findColumnForStatus = (status: TaskStatus): Column | undefined => {
+    return columns.find(c => inferStatusFromColumnName(c.name) === status)
+  }
+
   const getColumnIdForStatus = (status: TaskStatus): string | undefined => {
     if (!columns.length) return undefined
-    const match = columns.find(c => {
-      const cName = c.name.toLowerCase()
-      if (status === 'TODO' && (cName.includes('to do') || cName.includes('todo') || cName.includes('backlog'))) return true
-      if (status === 'IN_PROGRESS' && (cName.includes('progress') || cName.includes('doing') || cName.includes('active'))) return true
-      if (status === 'IN_REVIEW' && (cName.includes('review') || cName.includes('testing') || cName.includes('qa'))) return true
-      if (status === 'DONE' && (cName.includes('done') || cName.includes('complete') || cName.includes('finish'))) return true
-      return false
-    })
-    return match?.id ?? columns[0]?.id
+    return findColumnForStatus(status)?.id ?? columns[0]?.id
   }
 
   const handleInlineCreateTask = async (status: TaskStatus) => {
@@ -1307,7 +1382,34 @@ export function TasksPage() {
   }
 
   const handleStatusChange = async (taskId: string, status: TaskStatus) => {
+    let currentColId: string | undefined
+    for (const [colId, list] of Object.entries(tasksByColumn)) {
+      if (list.some((t) => t.id === taskId)) {
+        currentColId = colId
+        break
+      }
+    }
+
+    const targetCol = findColumnForStatus(status)
+    if (currentColId && targetCol && targetCol.id !== currentColId) {
+      const targetTasks = tasksByColumn[targetCol.id] ?? []
+      const newPosition = targetTasks.length > 0
+        ? targetTasks[targetTasks.length - 1].position + 1024
+        : 1024
+      try {
+        await moveTask(taskId, currentColId, targetCol.id, newPosition)
+        return
+      } catch {
+        return
+      }
+    }
+
     await updateTask(taskId, { status })
+  }
+
+  const handleToggleComplete = async (task: Task, currentlyDone: boolean) => {
+    const nextStatus: TaskStatus = currentlyDone ? 'TODO' : 'DONE'
+    await handleStatusChange(task.id, nextStatus)
   }
 
   // ── Drag & Drop Handlers (Fractional Indexing - ADR-002) ───────────────────
@@ -1399,26 +1501,17 @@ export function TasksPage() {
       newPosition = pN + 1024
     }
 
-    // Sync status if target column name maps to a standard workflow stage
     const targetCol = columns.find((c) => c.id === targetColId)
-    if (targetCol) {
-      const lower = targetCol.name.toLowerCase()
-      let mappedStatus: TaskStatus | undefined
-      if (lower.includes('progress') || lower.includes('doing') || lower.includes('active')) mappedStatus = 'IN_PROGRESS'
-      else if (lower.includes('review') || lower.includes('testing') || lower.includes('qa')) mappedStatus = 'IN_REVIEW'
-      else if (lower.includes('done') || lower.includes('complete') || lower.includes('finish')) mappedStatus = 'DONE'
-      else if (lower.includes('todo') || lower.includes('to do') || lower.includes('backlog')) mappedStatus = 'TODO'
-
-      if (mappedStatus && mappedStatus !== draggedTask.status) {
-        updateTask(draggedTaskId, { status: mappedStatus }).catch(() => {})
-      }
-    }
+    const mappedStatus = targetCol ? inferStatusFromColumnName(targetCol.name) : undefined
 
     const tId = draggedTaskId
     handleDragEndTask()
 
     try {
       await moveTask(tId, sourceColId, targetColId, newPosition)
+      if (sourceColId === targetColId && mappedStatus && mappedStatus !== draggedTask.status) {
+        await updateTask(tId, { status: mappedStatus })
+      }
     } catch {
       // Revert is handled automatically by optimistic store error handling
     }
@@ -1893,7 +1986,7 @@ export function TasksPage() {
                 tasks={filteredTasksByColumn[col.id] ?? []}
                 onAddTask={setCreateTaskCol}
                 onSelectTask={handleSelectTask}
-                onStatusChange={handleStatusChange}
+                onToggleComplete={handleToggleComplete}
                 isFiltered={isFiltered}
                 draggedTaskId={draggedTaskId}
                 dragOverTarget={dragOverTarget}
@@ -1921,7 +2014,8 @@ export function TasksPage() {
               isCollapsed={Boolean(collapsedSections[stage.status])}
               onToggleCollapse={() => toggleCollapse(stage.status)}
               onSelectTask={handleSelectTask}
-              onToggleDone={(t) => handleStatusChange(t.id, t.status === 'DONE' ? 'TODO' : 'DONE')}
+              onToggleDone={handleToggleComplete}
+              onStatusChange={handleStatusChange}
               isAdding={addingSection === stage.status}
               onStartAdd={() => {
                 setAddingSection(stage.status)
