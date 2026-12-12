@@ -81,7 +81,7 @@
    ─────────────────────────────────────────────────────────────
 */
 :root {
-  --background:                oklch(0.930 0.002 260);
+  --background:                #ffffff;
   --foreground:                oklch(0.120 0 0);
   --card:                      oklch(1 0 0);
   --card-foreground:           oklch(0.120 0 0);
@@ -114,7 +114,7 @@
    * Gap: floor→shell = 0.070 (clearly visible as elevation)
    *      shell→canvas = sidebar is subtly off-white vs pure-white content
    */
-  --surface-rail:              oklch(0.930 0.002 260); /* = --background: rail on outer floor */
+  --surface-rail:              #ffffff; /* = --background: rail on pure white outer frame */
   --surface-sidebar:           oklch(1.000 0 0);       /* workspace shell — pure white, elevated */
   --surface-workspace:         var(--surface-sidebar); /* backward compat */
   --surface-canvas:            oklch(0.972 0.002 260); /* sidebar panel tint — slightly off-white */
@@ -129,7 +129,7 @@
   --surface-overlay-hover:     oklch(0.980 0.002 260);
   --scrim-backdrop:            rgba(0, 0, 0, 0.45);
   --surface-subtle:            rgba(0, 0, 0, 0.02);
-  --surface-base:              var(--background);
+  --surface-base:              oklch(0.945 0.002 260);
   --text-primary:              oklch(0.120 0 0);
   --text-secondary:            oklch(0.400 0.005 265);
   --text-tertiary:             oklch(0.560 0.004 265);
@@ -596,6 +596,11 @@ img, svg, video { display: block; max-width: 100%; }
   background: var(--surface-base);
   margin-top: var(--workspace-padding);
   border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+:root:not(.dark) .workspace-card {
+  border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: none;
 }
 
