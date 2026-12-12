@@ -326,7 +326,7 @@
   /* ── Hairline Translucent Borders ── */
   --border-subtle: rgba(255, 255, 255, 0.06);     /* Dividers, inner section lines */
   --border-card: rgba(255, 255, 255, 0.11);       /* Cards, column boundaries */
-  --border-elevated: rgba(255, 255, 255, 0.13);   /* Active inputs, modals, popovers */
+  --border-elevated: rgba(255, 255, 255, 0.075); /* Active inputs, modals, popovers */
   --border-brand: rgba(245, 158, 11, 0.4);        /* Amber brand active border */
 
   /* ── Ambient Dark Mode Shadows with Top Highlights ── */
@@ -334,8 +334,8 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.38), 0 0 0 1px var(--border-card);
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 0 1px var(--border-card);
   --shadow-card-hover: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border-elevated);
-  --shadow-popover: 0 12px 32px -4px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-elevated);
-  --shadow-modal: 0 24px 64px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--border-elevated);
+  --shadow-popover: 0 12px 32px -4px rgba(0, 0, 0, 0.65);
+  --shadow-modal: 0 24px 64px -12px rgba(0, 0, 0, 0.8);
 
   /* ── Text Contrast Hierarchy ── */
   --text-primary: #f3f4f6;          /* Clean, high-contrast white */
@@ -374,7 +374,7 @@
   --surface-active:            #2A2A2A;
 
   --border-zone:               var(--border-card);
-  --border-strong:             var(--border-elevated);
+  --border-strong:             rgba(255, 255, 255, 0.16);
 
   --shadow-xs:                 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-lg:                 var(--shadow-card-hover);
@@ -1401,7 +1401,8 @@ html.dark .topbar {
 }
 
 .dark .topbar-search-pill {
-  background: var(--surface-elevated);
+  background: #0A0A0A;
+  border-color: rgba(255, 255, 255, 0.065);
 }
 
 .topbar-search-pill:hover {
@@ -1411,7 +1412,9 @@ html.dark .topbar {
 }
 
 .dark .topbar-search-pill:hover {
-  background: var(--surface-hover);
+  background: #111111;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
 }
 
 .topbar-search-placeholder {
@@ -1439,6 +1442,11 @@ html.dark .topbar {
   letter-spacing: 0.02em;
   flex-shrink: 0;
   line-height: 1;
+}
+
+.dark .topbar-search-kbd {
+  background: #161616;
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 /* Action buttons */
