@@ -131,7 +131,7 @@ function Avatar({ name, size = 24 }: { name: string; size?: number }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        fontSize: Math.max(9, size * 0.38),
+        fontSize: Math.max(11, Math.round(size * 0.42)),
         fontWeight: 700,
         color: '#fff',
         flexShrink: 0,
@@ -778,7 +778,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       </button>
 
                       {membersLoading && (
-                        <div style={{ padding: '0.5rem 0.75rem', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                        <div style={{ padding: '0.5rem 0.75rem', fontSize: '13.5px', color: 'var(--text-tertiary)' }}>
                           Loading members…
                         </div>
                       )}
@@ -792,10 +792,10 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                         >
                           <Avatar name={m.displayName} size={20} />
                           <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', flex: 1, minWidth: 0 }}>
-                            <span style={{ fontSize: '0.8125rem', color: 'var(--text-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {m.displayName}
                             </span>
-                            <span style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {m.email}
                             </span>
                           </div>

@@ -58,7 +58,7 @@ function PriorityBadge({ priority }: { priority: TaskPriority }) {
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: '0.1875rem',
-      fontSize: '0.5625rem', fontWeight: 600, letterSpacing: '0.02em',
+      fontSize: '11.5px', fontWeight: 600, letterSpacing: '0.01em',
       padding: '0.125rem 0.3125rem', borderRadius: '0.25rem',
       background: `${cfg.color}14`, color: cfg.color,
     }}>
@@ -75,7 +75,7 @@ function DueDateBadge({ dueDate, done }: { dueDate: string; done: boolean }) {
   const today   = !done && d.toDateString() === now.toDateString()
   const color   = overdue ? 'var(--error)' : today ? 'var(--priority-high)' : 'var(--text-tertiary)'
   return (
-    <span style={{ fontSize: '0.5625rem', fontWeight: 500, color }}>
+    <span style={{ fontSize: '12px', fontWeight: 500, color }}>
       {d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
     </span>
   )
@@ -89,7 +89,7 @@ function UserAvatar({ initials, name, size = 20 }: { initials?: string; name?: s
       width: size, height: size, borderRadius: '50%',
       background: name ? `oklch(0.68 0.18 ${hue})` : 'var(--surface-active)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: Math.max(8, size * 0.36), fontWeight: 700, color: '#fff',
+      fontSize: Math.max(10, Math.round(size * 0.44)), fontWeight: 700, color: '#fff',
       flexShrink: 0, letterSpacing: '-0.01em', lineHeight: 1,
     }}>
       {text}
@@ -368,7 +368,7 @@ const WORKFLOW_STAGES: { status: TaskStatus; label: string; color: string }[] = 
 ]
 
 function TableDueBadge({ dueDate, done }: { dueDate?: string | null; done: boolean }) {
-  if (!dueDate) return <span style={{ color: 'var(--text-disabled)', fontSize: '0.75rem' }}>—</span>
+  if (!dueDate) return <span style={{ color: 'var(--text-disabled)', fontSize: '13px' }}>—</span>
   const d = new Date(dueDate)
   const now = new Date()
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -420,7 +420,7 @@ function TablePriorityBadge({ priority }: { priority: TaskPriority }) {
 function TableSubtaskIndicator({ taskId }: { taskId: string }) {
   const subtasks = useTaskStore((s) => s.subtasksByTask[taskId]) ?? []
   if (subtasks.length === 0) {
-    return <span style={{ color: 'var(--text-disabled)', fontSize: '0.75rem' }}>—</span>
+    return <span style={{ color: 'var(--text-disabled)', fontSize: '13px' }}>—</span>
   }
   const completed = subtasks.filter((s) => s.done).length
   const allDone = completed === subtasks.length
@@ -810,7 +810,7 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
             </div>
           </div>
 
-          {error && <p style={{ fontSize: '0.75rem', color: 'var(--error)', marginTop: '0.5rem' }}>{error}</p>}
+          {error && <p style={{ fontSize: '13px', color: 'var(--error)', marginTop: '0.5rem' }}>{error}</p>}
         </div>
 
         <div className="modal-footer">
@@ -864,7 +864,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
         <div className="modal-body">
           <input ref={ref} className="modal-input" placeholder="Project name…" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
           <textarea className="modal-textarea" placeholder="Description (optional)" value={desc} onChange={e => setDesc(e.target.value)} rows={2} />
-          {error && <p style={{ fontSize: '0.75rem', color: 'var(--error)', marginTop: '0.5rem' }}>{error}</p>}
+          {error && <p style={{ fontSize: '13px', color: 'var(--error)', marginTop: '0.5rem' }}>{error}</p>}
         </div>
         <div className="modal-footer">
           <button className="modal-btn secondary" onClick={onClose}>Cancel</button>
@@ -1505,8 +1505,8 @@ export function TasksPage() {
           <FolderOpen size={22} strokeWidth={1.5} style={{ color: 'var(--text-secondary)' }} />
         </div>
         <div style={{ textAlign: 'center', maxWidth: '20rem' }}>
-          <h2 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.375rem' }}>No projects yet</h2>
-          <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.375rem' }}>No projects yet</h2>
+          <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
             Create your first project to start tracking tasks across your team.
           </p>
         </div>
@@ -1823,7 +1823,7 @@ export function TasksPage() {
               display: 'flex', alignItems: 'center', gap: '0.3125rem',
               padding: '0.3125rem 0.625rem',
               marginRight: '0.625rem',
-              fontSize: '0.75rem', fontWeight: 500,
+              fontSize: '13.5px', fontWeight: 500,
               color: 'var(--text-secondary)',
               background: 'var(--surface-card)',
               border: '1px solid var(--border-subtle)',
@@ -1886,7 +1886,7 @@ export function TasksPage() {
       {(projectsLoading || columnsLoading) && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, gap: '0.5rem', color: 'var(--text-tertiary)' }}>
           <Loader2 size={18} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
-          <span style={{ fontSize: '0.875rem' }}>Loading…</span>
+          <span style={{ fontSize: '14.5px' }}>Loading…</span>
         </div>
       )}
 
