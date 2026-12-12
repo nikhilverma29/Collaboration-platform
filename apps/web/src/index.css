@@ -1401,8 +1401,7 @@ html.dark .topbar {
 }
 
 .dark .topbar-search-pill {
-  background: #0A0A0A;
-  border-color: rgba(255, 255, 255, 0.065);
+  background: var(--surface-elevated);
 }
 
 .topbar-search-pill:hover {
@@ -1412,9 +1411,7 @@ html.dark .topbar {
 }
 
 .dark .topbar-search-pill:hover {
-  background: #111111;
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: none;
+  background: var(--surface-hover);
 }
 
 .topbar-search-placeholder {
@@ -1442,11 +1439,6 @@ html.dark .topbar {
   letter-spacing: 0.02em;
   flex-shrink: 0;
   line-height: 1;
-}
-
-.dark .topbar-search-kbd {
-  background: #161616;
-  border-color: rgba(255, 255, 255, 0.07);
 }
 
 /* Action buttons */
@@ -4019,6 +4011,14 @@ html.dark .topbar {
     max-width: 100%;
     min-height: 26rem;
   }
+}
+
+/* ── Command Palette ── */
+.command-palette-panel {
+  background: var(--surface-overlay);
+}
+.dark .command-palette-panel {
+  background: #0A0A0A;
 }
 
 /* ── Modal ── */

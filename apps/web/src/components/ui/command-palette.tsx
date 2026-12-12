@@ -260,12 +260,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         }}
       >
         <div
+          className="command-palette-panel"
           role="dialog"
           aria-label="Command palette"
           aria-modal="true"
           style={{
             width: 'min(38rem, 100%)',
-            background: 'var(--surface-overlay)',
             border: '1px solid var(--border-elevated)',
             borderRadius: '0.875rem',
             boxShadow: 'var(--shadow-xl)',
