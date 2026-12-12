@@ -1538,32 +1538,93 @@ export function TasksPage() {
     <div className="tasks-page">
       {/* ── Toolbar ── */}
       <div className="tasks-toolbar">
-        {/* Project picker */}
-        <div className="tasks-project-picker">
-          <select
-            className="tasks-project-select"
-            value={activeProjectId ?? ''}
-            onChange={e => setActiveProject(e.target.value)}
-          >
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <ChevronDown size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0, pointerEvents: 'none' }} />
+        <div className="tasks-toolbar-top">
+          <div className="tasks-toolbar-top-left">
+            {/* Project picker */}
+            <div className="tasks-project-picker">
+              <select
+                className="tasks-project-select"
+                value={activeProjectId ?? ''}
+                onChange={e => setActiveProject(e.target.value)}
+              >
+                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <ChevronDown size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0, pointerEvents: 'none' }} />
+            </div>
+
+            {/* Open channel cross-link */}
+            {activeProjectId && (
+              <button
+                type="button"
+                className="tasks-channel-btn"
+                onClick={handleOpenChannel}
+                title={matchedChannel ? `Open #${matchedChannel.name} in Chat` : 'Open channel in Chat'}
+              >
+                <MessageSquare size={12} strokeWidth={1.75} style={{ flexShrink: 0 }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {matchedChannel ? `#${matchedChannel.name}` : 'Open Channel'}
+                </span>
+              </button>
+            )}
+
+            {/* Developer seed button */}
+            <button
+              className="tasks-seed-btn"
+              onClick={handleSeed}
+              disabled={seeding}
+              title="Seed demo data (developer utility)"
+            >
+              {seeding ? <Loader2 size={12} className="spin" /> : <Database size={12} />}
+              {seeding ? 'Seeding…' : 'Seed Data'}
+            </button>
+          </div>
+
+          <div className="tasks-toolbar-top-right">
+            {/* View tabs */}
+            <div className="tasks-view-tabs">
+              <button
+                type="button"
+                className={`tasks-view-tab${view === 'board' ? ' active' : ''}`}
+                onClick={() => handleViewChange('board')}
+                title="Board view"
+              >
+                <LayoutGrid size={12} strokeWidth={1.75} />
+                <span>Board</span>
+              </button>
+              <button
+                type="button"
+                className={`tasks-view-tab${view === 'list' ? ' active' : ''}`}
+                onClick={() => handleViewChange('list')}
+                title="List view"
+              >
+                <List size={12} strokeWidth={1.75} />
+                <span>List</span>
+              </button>
+              <button
+                type="button"
+                className="tasks-view-tab add-view"
+                disabled
+                title="More views coming soon"
+              >
+                <Plus size={11} strokeWidth={2.5} />
+                <span>View</span>
+              </button>
+            </div>
+
+            {/* New task button */}
+            <button
+              className="tasks-new-btn"
+              onClick={() => { if (columns[0]) setCreateTaskCol(columns[0].id) }}
+              disabled={columns.length === 0}
+            >
+              <Plus size={13} strokeWidth={2.5} />
+              New Task
+            </button>
+          </div>
         </div>
 
-        {/* Developer seed button */}
-        <button
-          className="tasks-seed-btn"
-          onClick={handleSeed}
-          disabled={seeding}
-          title="Seed demo data (developer utility)"
-        >
-          {seeding ? <Loader2 size={12} className="spin" /> : <Database size={12} />}
-          {seeding ? 'Seeding…' : 'Seed Data'}
-        </button>
-
-        <div className="tasks-toolbar-divider" />
-
-        {/* A. Instant Task Search Input */}
+        <div className="tasks-toolbar-filters">
+          {/* A. Instant Task Search Input */}
         <div className="tasks-search-wrap">
           <Search size={13} strokeWidth={2} className="tasks-search-icon" />
           <input
@@ -1798,88 +1859,19 @@ export function TasksPage() {
           </div>
         )}
 
-        {/* E. Active Filter Clear Action */}
-        {isFiltered && (
-          <button
-            type="button"
-            className="tasks-clear-filters-btn"
-            onClick={handleClearAllFilters}
-            title="Reset all filters and sorting"
-          >
-            <RotateCcw size={11} strokeWidth={2} />
-            <span>Clear filters</span>
-          </button>
-        )}
-
-        <div style={{ flex: 1 }} />
-
-        {/* Open channel cross-link */}
-        {activeProjectId && (
-          <button
-            className="tasks-view-btn"
-            onClick={handleOpenChannel}
-            title={matchedChannel ? `Open #${matchedChannel.name} in Chat` : 'Open channel in Chat'}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '0.3125rem',
-              padding: '0.3125rem 0.625rem',
-              marginRight: '0.625rem',
-              fontSize: '13.5px', fontWeight: 500,
-              color: 'var(--text-secondary)',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 'var(--radius-sm, 6px)',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              transition: 'color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard)',
-            }}
-            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--accent-brand)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--accent-brand)' }}
-            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-secondary)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-subtle)' }}
-          >
-            <MessageSquare size={12} strokeWidth={1.75} />
-            <span>{matchedChannel ? `#${matchedChannel.name}` : 'Open Channel'}</span>
-          </button>
-        )}
-
-        {/* View tabs */}
-        <div className="tasks-view-tabs">
-          <button
-            type="button"
-            className={`tasks-view-tab${view === 'board' ? ' active' : ''}`}
-            onClick={() => handleViewChange('board')}
-            title="Board view"
-          >
-            <LayoutGrid size={12} strokeWidth={1.75} />
-            <span>Board</span>
-          </button>
-          <button
-            type="button"
-            className={`tasks-view-tab${view === 'list' ? ' active' : ''}`}
-            onClick={() => handleViewChange('list')}
-            title="List view"
-          >
-            <List size={12} strokeWidth={1.75} />
-            <span>List</span>
-          </button>
-          <button
-            type="button"
-            className="tasks-view-tab add-view"
-            disabled
-            title="More views coming soon"
-          >
-            <Plus size={11} strokeWidth={2.5} />
-            <span>View</span>
-          </button>
+          {/* E. Active Filter Clear Action */}
+          {isFiltered && (
+            <button
+              type="button"
+              className="tasks-clear-filters-btn"
+              onClick={handleClearAllFilters}
+              title="Reset all filters and sorting"
+            >
+              <RotateCcw size={11} strokeWidth={2} />
+              <span>Clear filters</span>
+            </button>
+          )}
         </div>
-
-        {/* New task button */}
-        <button
-          className="tasks-new-btn"
-          onClick={() => { if (columns[0]) setCreateTaskCol(columns[0].id) }}
-          disabled={columns.length === 0}
-        >
-          <Plus size={13} strokeWidth={2.5} />
-          New Task
-        </button>
       </div>
 
       {/* ── Loading ── */}
