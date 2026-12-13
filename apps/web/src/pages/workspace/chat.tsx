@@ -1278,7 +1278,7 @@ export function ChatPage() {
   const handleViewTasks = async () => {
     if (matchedProject) {
       await setActiveProject(matchedProject.id)
-      navigate(`/workspace/tasks?subview=board`)
+      navigate('/workspace/tasks')
       return
     }
     navigate('/workspace/tasks')
