@@ -33,11 +33,11 @@ const SORT_OPTIONS: { key: SortOption; label: string }[] = [
 const PRIORITY_ORDER: TaskPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW']
 const STATUS_ORDER: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']
 
-const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; icon: React.ElementType }> = {
-  URGENT: { label: 'Urgent', color: 'var(--error)',           icon: AlertCircle },
-  HIGH:   { label: 'High',   color: 'var(--priority-high)',   icon: ArrowUp },
-  MEDIUM: { label: 'Medium', color: 'var(--priority-medium)', icon: Minus },
-  LOW:    { label: 'Low',    color: 'var(--priority-low)',     icon: Flag },
+const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; bg: string; icon: React.ElementType }> = {
+  URGENT: { label: 'Urgent', color: 'var(--error)',           bg: 'rgba(239, 68, 68, 0.12)',  icon: AlertCircle },
+  HIGH:   { label: 'High',   color: 'var(--priority-high)',   bg: 'rgba(249, 115, 22, 0.12)', icon: ArrowUp },
+  MEDIUM: { label: 'Medium', color: 'var(--priority-medium)', bg: 'rgba(59, 130, 246, 0.12)', icon: Minus },
+  LOW:    { label: 'Low',    color: 'var(--priority-low)',    bg: 'var(--surface-hover)',      icon: Flag },
 }
 
 const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: React.ElementType }> = {
@@ -74,7 +74,7 @@ function PriorityBadge({ priority }: { priority: TaskPriority }) {
       display: 'inline-flex', alignItems: 'center', gap: '0.1875rem',
       fontSize: '11.5px', fontWeight: 600, letterSpacing: '0.01em',
       padding: '0.125rem 0.3125rem', borderRadius: '0.25rem',
-      background: `${cfg.color}14`, color: cfg.color,
+      background: cfg.bg, color: cfg.color,
     }}>
       <Icon size={8} strokeWidth={2.5} />
       {cfg.label}
@@ -156,6 +156,12 @@ function TaskCard({
   const subtaskTotal = subtasks.length
 
   const comments = useTaskStore((s) => s.commentsByTask[task.id]) ?? []
+  const parsed = parseTags(task.labels)
+  const tags = parsed.length > 0 ? parsed : getTaskTags(task)
+  const visibleTags = tags.length > 3 ? tags.slice(0, 2) : tags
+  const overflow = tags.length > 3 ? tags.slice(2) : []
+  const showPriority = !done && (task.priority === 'URGENT' || task.priority === 'HIGH')
+  const showMetaTagsRow = showPriority || tags.length > 0
 
   return (
     <div
@@ -183,8 +189,8 @@ function TaskCard({
         onDropCard(task.id)
       }}
     >
-      {/* Header row: completion checkbox + priority + menu */}
-      <div className="task-card-header">
+      {/* Row 1: completion checkbox + title + hover menu */}
+      <div className="task-card-top">
         <button
           type="button"
           className={`task-status-btn${done ? ' checked' : ''}`}
@@ -197,10 +203,7 @@ function TaskCard({
         >
           {done && <Check size={10} strokeWidth={3} />}
         </button>
-        {!done && (task.priority === 'URGENT' || task.priority === 'HIGH') && (
-          <PriorityBadge priority={task.priority} />
-        )}
-        <div style={{ flex: 1 }} />
+        <p className={`task-card-title${done ? ' done' : ''}`}>{task.title}</p>
         <button
           type="button"
           className="task-card-menu-btn"
@@ -211,46 +214,36 @@ function TaskCard({
         </button>
       </div>
 
-      {/* Title */}
-      <p className={`task-card-title${done ? ' done' : ''}`}>{task.title}</p>
-
-      {/* Color-Coded Tags */}
-      {(() => {
-        const parsed = parseTags(task.labels)
-        const tags = parsed.length > 0 ? parsed : getTaskTags(task)
-        if (tags.length === 0) return null
-        const visibleTags = tags.length > 3 ? tags.slice(0, 2) : tags
-        const overflow = tags.length > 3 ? tags.slice(2) : []
-
-        return (
-          <div className="task-card-tags">
-            {visibleTags.map((tag) => {
-              const color = getTagColor(tag)
-              return (
-                <span
-                  key={tag}
-                  className="task-tag-badge"
-                  style={{
-                    backgroundColor: color.bg,
-                    color: color.text,
-                    borderColor: color.border,
-                  }}
-                >
-                  {tag}
-                </span>
-              )
-            })}
-            {overflow.length > 0 && (
+      {/* Row 2 (optional): inline priority + color-coded tags */}
+      {showMetaTagsRow && (
+        <div className="task-card-meta-tags">
+          {showPriority && <PriorityBadge priority={task.priority} />}
+          {visibleTags.map((tag) => {
+            const color = getTagColor(tag)
+            return (
               <span
-                className="task-tag-badge overflow"
-                title={overflow.join(', ')}
+                key={tag}
+                className="task-tag-badge"
+                style={{
+                  backgroundColor: color.bg,
+                  color: color.text,
+                  borderColor: color.border,
+                }}
               >
-                +{overflow.length}
+                {tag}
               </span>
-            )}
-          </div>
-        )
-      })()}
+            )
+          })}
+          {overflow.length > 0 && (
+            <span
+              className="task-tag-badge overflow"
+              title={overflow.join(', ')}
+            >
+              +{overflow.length}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Footer: assignee + due date */}
       <div className="task-card-footer">
@@ -450,7 +443,7 @@ function TablePriorityBadge({ priority, done }: { priority: TaskPriority; done?:
       className="task-table-pill"
       style={{
         color: cfg.color,
-        background: `${cfg.color}14`,
+        background: cfg.bg,
       }}
     >
       <span>{flagEmojis[priority] ?? '⚪'}</span>

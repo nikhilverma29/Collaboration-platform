@@ -174,74 +174,74 @@ export interface TagColorStyle {
 export function getTagColor(tagName: string): TagColorStyle {
   const norm = tagName.trim().toLowerCase()
 
-  // 1. Bug / Defect / Fix (Red / Rose)
+  // 1. Bug / Defect / Fix / Error (Red)
   if (/bug|defect|fix|issue|error|fail|broken/.test(norm)) {
     return {
-      bg: 'rgba(239, 68, 68, 0.12)',
-      text: '#f87171',
-      border: 'rgba(239, 68, 68, 0.25)',
+      bg: 'var(--tag-red-bg)',
+      text: 'var(--tag-red-text)',
+      border: 'var(--tag-red-border)',
     }
   }
 
-  // 2. Feature / Frontend / Client (Indigo / Cyan)
-  if (/feature|frontend|client|ui|web|app|react/.test(norm)) {
-    return {
-      bg: 'rgba(99, 102, 241, 0.12)',
-      text: '#818cf8',
-      border: 'rgba(99, 102, 241, 0.25)',
-    }
-  }
-
-  // 3. Backend / API / Database (Emerald / Teal)
-  if (/backend|api|database|db|server|endpoint|sql|node|infra/.test(norm)) {
-    return {
-      bg: 'rgba(16, 185, 129, 0.12)',
-      text: '#34d399',
-      border: 'rgba(16, 185, 129, 0.25)',
-    }
-  }
-
-  // 4. Design / UI/UX (Purple / Violet)
+  // 2. Design / UI/UX / Figma / Style (Pink / Rose — checked before UI/Frontend so UI/UX matches Design)
   if (/design|ui\/ux|ux|figma|brand|style|theme|asset/.test(norm)) {
     return {
-      bg: 'rgba(168, 85, 247, 0.12)',
-      text: '#c084fc',
-      border: 'rgba(168, 85, 247, 0.25)',
+      bg: 'var(--tag-pink-bg)',
+      text: 'var(--tag-pink-text)',
+      border: 'var(--tag-pink-border)',
     }
   }
 
-  // 5. P0 / Urgent / Security (Amber / Orange)
+  // 3. Frontend / Feature / Client / UI / React (Sky / Cyan)
+  if (/feature|frontend|client|ui|web|app|react/.test(norm)) {
+    return {
+      bg: 'var(--tag-sky-bg)',
+      text: 'var(--tag-sky-text)',
+      border: 'var(--tag-sky-border)',
+    }
+  }
+
+  // 4. Backend / API / Database / Infra (Emerald)
+  if (/backend|api|database|db|server|endpoint|sql|node|infra/.test(norm)) {
+    return {
+      bg: 'var(--tag-emerald-bg)',
+      text: 'var(--tag-emerald-text)',
+      border: 'var(--tag-emerald-border)',
+    }
+  }
+
+  // 5. P0 / Urgent / Security (Amber)
   if (/p0|urgent|security|sec|crit|alert|blocker/.test(norm)) {
     return {
-      bg: 'rgba(245, 158, 11, 0.14)',
-      text: '#fbbf24',
-      border: 'rgba(245, 158, 11, 0.3)',
+      bg: 'var(--tag-amber-bg)',
+      text: 'var(--tag-amber-text)',
+      border: 'var(--tag-amber-border)',
     }
   }
 
-  // 6. Documentation
-  if (/doc|readme|wiki|guide/.test(norm)) {
-    return {
-      bg: 'rgba(14, 165, 233, 0.12)',
-      text: '#38bdf8',
-      border: 'rgba(14, 165, 233, 0.25)',
-    }
-  }
-
-  // 7. Refactor
+  // 6. Refactor / Perf / Test / QA (Indigo / Violet)
   if (/refactor|perf|test|qa/.test(norm)) {
     return {
-      bg: 'rgba(236, 72, 153, 0.12)',
-      text: '#f472b6',
-      border: 'rgba(236, 72, 153, 0.25)',
+      bg: 'var(--tag-violet-bg)',
+      text: 'var(--tag-violet-text)',
+      border: 'var(--tag-violet-border)',
     }
   }
 
-  // Default / Custom: Neutral Zinc / Slate tint
+  // 7. Documentation / Wiki / Guide (Teal)
+  if (/doc|readme|wiki|guide/.test(norm)) {
+    return {
+      bg: 'var(--tag-teal-bg)',
+      text: 'var(--tag-teal-text)',
+      border: 'var(--tag-teal-border)',
+    }
+  }
+
+  // 8. Default / Custom (Neutral Slate)
   return {
-    bg: 'rgba(148, 163, 184, 0.1)',
-    text: '#cbd5e1',
-    border: 'rgba(148, 163, 184, 0.2)',
+    bg: 'var(--tag-slate-bg)',
+    text: 'var(--tag-slate-text)',
+    border: 'var(--tag-slate-border)',
   }
 }
 
