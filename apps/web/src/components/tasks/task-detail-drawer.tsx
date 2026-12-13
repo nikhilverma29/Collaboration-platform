@@ -21,6 +21,7 @@ import { useTaskStore, type TaskSubtask, type TaskComment } from '@/stores/task-
 import { useAuthStore } from '@/stores/auth-store'
 import { workspaceSettingsApi, type WorkspaceMember } from '@/lib/settings-api'
 import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus } from '@/types'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 
 // ---------------------------------------------------------------------------
 // Helpers to read storage without calling Zustand set during render
@@ -109,25 +110,19 @@ function formatDue(dateStr: string): { label: string; urgent: boolean } {
   return { label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), urgent: false }
 }
 
-function getInitials(name: string): string {
-  if (!name) return '?'
-  return name.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
-}
-
 // ---------------------------------------------------------------------------
 // Avatar Component
 // ---------------------------------------------------------------------------
 
 function Avatar({ name, size = 24 }: { name: string; size?: number }) {
   const safeName = name || 'User'
-  const hue = safeName.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360
   return (
     <div
       style={{
         width: size,
         height: size,
         borderRadius: '50%',
-        background: `oklch(0.68 0.18 ${hue})`,
+        background: getAvatarColor(safeName),
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

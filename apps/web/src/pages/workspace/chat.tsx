@@ -14,6 +14,7 @@ import type { Channel, ChatMessage } from '@/lib/chat-api'
 import { workspaceSettingsApi } from '@/lib/settings-api'
 import { projectsApi, boardsApi, tasksApi } from '@/lib/tasks-api'
 import type { Task, TaskPriority, TaskStatus } from '@/types'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 
 // ---------------------------------------------------------------------------
 // Emoji quick-picker (minimal — 12 common emojis)
@@ -40,16 +41,16 @@ function formatDate(iso: string) {
 }
 
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
-  const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
-      background: 'var(--accent-ghost)', border: '1.5px solid var(--border-zone)',
+      background: getAvatarColor(name),
+      border: '1px solid rgba(255, 255, 255, 0.14)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: size * 0.3, fontWeight: 700, color: 'var(--accent-brand)',
-      flexShrink: 0, letterSpacing: '0.02em', lineHeight: 1,
+      fontSize: Math.max(10, Math.round(size * 0.38)), fontWeight: 700, color: '#fff',
+      flexShrink: 0, letterSpacing: '-0.01em', lineHeight: 1,
     }}>
-      {initials}
+      {getInitials(name)}
     </div>
   )
 }

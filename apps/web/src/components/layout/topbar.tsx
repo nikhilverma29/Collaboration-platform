@@ -25,6 +25,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { ThemeSelector } from '@/components/theme-selector'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 
 interface NotificationItem {
   id: string
@@ -82,6 +83,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
   const user    = useAuthStore((s) => s.user)
   const logout  = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
+  const location = useLocation()
   const breadcrumbs   = useBreadcrumbs()
   const displayCrumbs = breadcrumbs.filter((c) => c.label !== 'Workspace')
 
@@ -104,12 +106,8 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
 
   const unreadCount = notifications.filter((n) => !n.isRead).length
 
-  const userInitials = user?.displayName
-    ?.split(' ')
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() ?? '?'
+  const userInitials = getInitials(user?.displayName)
+  const avatarBgStyle = user?.displayName ? { background: getAvatarColor(user.displayName) } : undefined
 
   const closeAll = () => {
     setCreateOpen(false)
@@ -170,18 +168,32 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
   const handleCreateAction = (label: string) => {
     closeAll()
     switch (label) {
-      case 'New Task':
-        navigate('/workspace/tasks?action=new-task')
+      case 'New Task': {
+        if (location.pathname === '/workspace/tasks') {
+          const next = new URLSearchParams(location.search)
+          next.set('action', 'new-task')
+          navigate(`/workspace/tasks?${next.toString()}`)
+        } else {
+          navigate('/workspace/tasks?action=new-task')
+        }
         break
+      }
       case 'New Message':
         navigate('/workspace/chat?action=new-dm')
         break
       case 'New Doc':
         navigate('/workspace/docs')
         break
-      case 'New Space':
-        navigate('/workspace/tasks?action=new-project')
+      case 'New Space': {
+        if (location.pathname === '/workspace/tasks') {
+          const next = new URLSearchParams(location.search)
+          next.set('action', 'new-project')
+          navigate(`/workspace/tasks?${next.toString()}`)
+        } else {
+          navigate('/workspace/tasks?action=new-project')
+        }
         break
+      }
       case 'Invite People':
         setInviteModalOpen(true)
         break
@@ -371,6 +383,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
           <button
             id="profile-btn"
             className="topbar-profile-btn"
+            style={avatarBgStyle}
             title={`${user?.displayName ?? 'Profile'} · Settings`}
             aria-label="Open profile menu"
             aria-expanded={profileOpen}
@@ -391,7 +404,10 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
               {/* User identity */}
               <div className="topbar-popover-header" style={{ paddingBottom: '0.375rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <div className="topbar-profile-btn" style={{ width: '2rem', height: '2rem', fontSize: '13px', cursor: 'default', flexShrink: 0 }}>
+                  <div
+                    className="topbar-profile-btn"
+                    style={{ width: '2rem', height: '2rem', fontSize: '13px', cursor: 'default', flexShrink: 0, ...(avatarBgStyle ?? {}) }}
+                  >
                     {userInitials}
                   </div>
                   <div style={{ minWidth: 0 }}>

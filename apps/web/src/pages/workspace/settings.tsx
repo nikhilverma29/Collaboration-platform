@@ -7,6 +7,7 @@ import {
 import { useAuthStore } from '@/stores/auth-store'
 import { userApi, workspaceSettingsApi } from '@/lib/settings-api'
 import type { WorkspaceMember } from '@/lib/settings-api'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -17,10 +18,6 @@ type SettingsSection = 'profile' | 'workspace' | 'members'
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function initials(name: string) {
-  return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
-}
 
 function RoleIcon({ role }: { role: string }) {
   if (role === 'OWNER') return <Crown size={11} strokeWidth={2} style={{ color: 'var(--priority-high)' }} />
@@ -53,13 +50,13 @@ function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
-      border: '2px solid var(--border-zone)',
+      border: '1.5px solid rgba(255, 255, 255, 0.16)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: size * 0.3, fontWeight: 700, color: 'var(--accent-brand)',
-      background: 'var(--accent-ghost)',
-      flexShrink: 0, letterSpacing: '0.02em', lineHeight: 1,
+      fontSize: Math.max(11, Math.round(size * 0.38)), fontWeight: 700, color: '#fff',
+      background: getAvatarColor(name),
+      flexShrink: 0, letterSpacing: '-0.01em', lineHeight: 1,
     }}>
-      {initials(name)}
+      {getInitials(name)}
     </div>
   )
 }

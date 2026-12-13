@@ -11,6 +11,7 @@ import { useChatStore } from '@/stores/chat-store'
 import { projectsApi, tasksApi, boardsApi } from '@/lib/tasks-api'
 import { channelsApi, messagesApi } from '@/lib/chat-api'
 import type { Task, Project } from '@/types'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 import {
   Check,
   CheckCircle2,
@@ -96,15 +97,7 @@ interface InboxSnippet {
 
 function HomeAvatar({ name, size = 28 }: { name: string; size?: number }) {
   const safeName = name || 'User'
-  const hue = safeName.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360
-  const initials =
-    safeName
-      .split(' ')
-      .map((n) => n[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || '?'
+  const initials = getInitials(safeName)
 
   return (
     <div
@@ -112,7 +105,7 @@ function HomeAvatar({ name, size = 28 }: { name: string; size?: number }) {
         width: size,
         height: size,
         borderRadius: '50%',
-        background: `oklch(0.68 0.18 ${hue})`,
+        background: getAvatarColor(safeName),
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

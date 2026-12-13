@@ -5,16 +5,17 @@ import {
   AlertCircle, ArrowUp, Minus, CheckCircle2, Clock,
   MoreHorizontal, Loader2, FolderOpen, MessageSquare,
   Search, SlidersHorizontal, ArrowUpDown, RotateCcw, Check, Flag,
-  Calendar, CheckSquare, Tag, Database,
+  Calendar, CheckSquare, Tag,
 } from 'lucide-react'
 import { useTaskStore } from '@/stores/task-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
+import { useUIStore } from '@/stores/ui-store'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { workspaceSettingsApi, type WorkspaceMember } from '@/lib/settings-api'
 import { TaskDetailDrawer } from '@/components/tasks/task-detail-drawer'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus, type Column } from '@/types'
-import { runSeedData } from '@/lib/seed-data'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -102,12 +103,11 @@ function DueDateBadge({ dueDate, done }: { dueDate: string; done: boolean }) {
 }
 
 function UserAvatar({ initials, name, size = 20 }: { initials?: string; name?: string; size?: number }) {
-  const text = initials || (name ? name.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() : '?')
-  const hue = name ? name.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360 : 200
+  const text = initials || getInitials(name)
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
-      background: name ? `oklch(0.68 0.18 ${hue})` : 'var(--surface-active)',
+      background: getAvatarColor(name),
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontSize: Math.max(10, Math.round(size * 0.44)), fontWeight: 700, color: '#fff',
       flexShrink: 0, letterSpacing: '-0.01em', lineHeight: 1,
@@ -957,11 +957,11 @@ export function TasksPage() {
   } = useTaskStore()
 
   const channels = useChatStore((s) => s.channels)
+  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
 
   const [view, setView]                   = useState<'board' | 'list'>(() => searchParams.get('subview') === 'list' ? 'list' : 'board')
   const [createTaskCol, setCreateTaskCol] = useState<string | null>(null)
   const [showCreateProject, setShowCreateProject] = useState(false)
-  const [seeding, setSeeding]             = useState(false)
 
   // ── Drag-and-drop state ──────────────────────────────────────────────
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null)
@@ -988,12 +988,14 @@ export function TasksPage() {
 
   const [filterOpen, setFilterOpen] = useState(false)
   const [sortOpen, setSortOpen]     = useState(false)
+  const [projectSwitcherOpen, setProjectSwitcherOpen] = useState(false)
   const filterRef = useRef<HTMLDivElement>(null)
   const sortRef   = useRef<HTMLDivElement>(null)
+  const projectSwitcherRef = useRef<HTMLDivElement>(null)
 
-  // Close filter/sort dropdowns on outside click
+  // Close filter/sort/project popovers on outside click
   useEffect(() => {
-    if (!filterOpen && !sortOpen) return
+    if (!filterOpen && !sortOpen && !projectSwitcherOpen) return
     const handleClick = (e: MouseEvent) => {
       if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
         setFilterOpen(false)
@@ -1001,10 +1003,17 @@ export function TasksPage() {
       if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
         setSortOpen(false)
       }
+      if (projectSwitcherRef.current && !projectSwitcherRef.current.contains(e.target as Node)) {
+        setProjectSwitcherOpen(false)
+      }
     }
     document.addEventListener('mousedown', handleClick)
     return () => document.removeEventListener('mousedown', handleClick)
-  }, [filterOpen, sortOpen])
+  }, [filterOpen, sortOpen, projectSwitcherOpen])
+
+  useEffect(() => {
+    if (!sidebarCollapsed) setProjectSwitcherOpen(false)
+  }, [sidebarCollapsed])
 
   // Fetch workspace members for assignee chips
   useEffect(() => {
@@ -1520,9 +1529,17 @@ export function TasksPage() {
     handleExecuteDrop(colId, null, null)
   }
 
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  )
+
+  useEffect(() => {
+    setLabel(activeProject?.name ?? null)
+  }, [activeProject?.name, setLabel])
+
   // ── Cross-link: find the channel matching the active project by name ──
   const matchedChannel = useMemo(() => {
-    const activeProject = projects.find((p) => p.id === activeProjectId)
     if (!activeProject) return null
     const pName = activeProject.name.trim().toLowerCase()
     const slug = pName.replace(/\s+/g, '-')
@@ -1547,40 +1564,13 @@ export function TasksPage() {
     if (match) return match
     // 3. Fallback to #general or first public channel
     return channels.find((c) => c.name?.toLowerCase() === 'general' && c.type !== 'DIRECT') || channels.find((c) => c.type !== 'DIRECT') || null
-  }, [projects, activeProjectId, channels])
+  }, [activeProject, channels])
   const handleOpenChannel = () => {
     if (matchedChannel) {
       navigate(`/workspace/chat?channel=${matchedChannel.id}`)
       return
     }
     navigate('/workspace/chat')
-  }
-
-  const handleSeed = async () => {
-    if (seeding) return
-    setSeeding(true)
-    try {
-      const result = await runSeedData({
-        id: currentUser?.id || 'admin-seed',
-        displayName: currentUser?.displayName || 'Syncra Admin',
-      })
-      await fetchProjects()
-      const latestProjects = useTaskStore.getState().projects
-      if (!activeProjectId && latestProjects.length > 0) {
-        await setActiveProject(latestProjects[0].id)
-      } else if (activeProjectId) {
-        await setActiveProject(activeProjectId)
-      }
-      if (result.projectsCreated > 0 || result.tasksCreated > 0) {
-        alert(`Seeded ${result.tasksCreated} tasks across ${result.projectsCreated} projects.`)
-      } else {
-        alert('Demo data already seeded. All projects and tasks exist.')
-      }
-    } catch (e) {
-      alert('Seed failed: ' + (e as Error).message)
-    } finally {
-      setSeeding(false)
-    }
   }
 
   // ── Empty state: no projects ──
@@ -1600,15 +1590,6 @@ export function TasksPage() {
           <button className="tasks-create-project-btn" onClick={() => setShowCreateProject(true)}>
             <Plus size={14} strokeWidth={2.5} /> New Project
           </button>
-          <button
-            className="tasks-seed-btn"
-            onClick={handleSeed}
-            disabled={seeding}
-            title="Seed demo data (developer utility)"
-          >
-            {seeding ? <Loader2 size={12} className="spin" /> : <Database size={12} />}
-            {seeding ? 'Seeding…' : 'Seed Data'}
-          </button>
         </div>
         {showCreateProject && (
           <CreateProjectModal
@@ -1622,22 +1603,71 @@ export function TasksPage() {
 
   return (
     <div className="tasks-page">
-      {/* ── Toolbar ── */}
+      {/* ── Header & Filter Toolbar ── */}
       <div className="tasks-toolbar">
-        <div className="tasks-toolbar-top">
-          <div className="tasks-toolbar-top-left">
-            {/* Project picker */}
-            <div className="tasks-project-picker">
-              <select
-                className="tasks-project-select"
-                value={activeProjectId ?? ''}
-                onChange={e => setActiveProject(e.target.value)}
-              >
-                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              <ChevronDown size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0, pointerEvents: 'none' }} />
-            </div>
+        {/* Row 1: Project Title (+ Collapsed Switcher) & Actions */}
+        <div className="tasks-header-bar">
+          <div className="tasks-header-left">
+            {sidebarCollapsed ? (
+              <div className="tasks-popover-anchor" ref={projectSwitcherRef}>
+                <button
+                  type="button"
+                  className="tasks-project-switcher-btn"
+                  onClick={() => {
+                    setProjectSwitcherOpen(v => !v)
+                    setFilterOpen(false)
+                    setSortOpen(false)
+                  }}
+                  aria-expanded={projectSwitcherOpen}
+                  aria-haspopup="listbox"
+                  title="Switch project"
+                >
+                  <h1 className="tasks-page-title">{activeProject?.name ?? 'Select project'}</h1>
+                  <ChevronDown size={15} strokeWidth={2} className="tasks-project-switcher-chevron" />
+                </button>
 
+                {projectSwitcherOpen && (
+                  <div className="tasks-sort-dropdown" style={{ minWidth: '14rem' }} onClick={e => e.stopPropagation()}>
+                    <div className="tasks-popover-title" style={{ padding: '0.25rem 0.5rem' }}>Projects</div>
+                    {projects.map(p => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`tasks-dropdown-option${p.id === activeProjectId ? ' selected' : ''}`}
+                        onClick={() => {
+                          setActiveProject(p.id)
+                          setProjectSwitcherOpen(false)
+                        }}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                        {p.id === activeProjectId && (
+                          <Check size={12} strokeWidth={2.5} style={{ marginLeft: 'auto', color: 'var(--accent-brand)', flexShrink: 0 }} />
+                        )}
+                      </button>
+                    ))}
+                    <div className="tasks-popover-divider" />
+                    <button
+                      type="button"
+                      className="tasks-dropdown-option"
+                      onClick={() => {
+                        setProjectSwitcherOpen(false)
+                        setShowCreateProject(true)
+                      }}
+                    >
+                      <Plus size={12} strokeWidth={2.25} />
+                      <span>New Project</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <h1 className="tasks-page-title" title={activeProject?.name ?? 'Tasks'}>
+                {activeProject?.name ?? 'Tasks'}
+              </h1>
+            )}
+          </div>
+
+          <div className="tasks-header-actions">
             {/* Open channel cross-link */}
             {activeProjectId && (
               <button
@@ -1648,24 +1678,11 @@ export function TasksPage() {
               >
                 <MessageSquare size={12} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {matchedChannel ? `#${matchedChannel.name}` : 'Open Channel'}
+                  {matchedChannel ? `Open #${matchedChannel.name}` : 'Open Channel'}
                 </span>
               </button>
             )}
 
-            {/* Developer seed button */}
-            <button
-              className="tasks-seed-btn"
-              onClick={handleSeed}
-              disabled={seeding}
-              title="Seed demo data (developer utility)"
-            >
-              {seeding ? <Loader2 size={12} className="spin" /> : <Database size={12} />}
-              {seeding ? 'Seeding…' : 'Seed Data'}
-            </button>
-          </div>
-
-          <div className="tasks-toolbar-top-right">
             {/* View tabs */}
             <div className="tasks-view-tabs">
               <button
@@ -1686,82 +1703,77 @@ export function TasksPage() {
                 <List size={12} strokeWidth={1.75} />
                 <span>List</span>
               </button>
-              <button
-                type="button"
-                className="tasks-view-tab add-view"
-                disabled
-                title="More views coming soon"
-              >
-                <Plus size={11} strokeWidth={2.5} />
-                <span>View</span>
-              </button>
             </div>
 
-            {/* New task button */}
+            {/* New task secondary button */}
             <button
+              type="button"
               className="tasks-new-btn"
               onClick={() => { if (columns[0]) setCreateTaskCol(columns[0].id) }}
               disabled={columns.length === 0}
             >
-              <Plus size={13} strokeWidth={2.5} />
-              New Task
+              <Plus size={13} strokeWidth={2.25} />
+              <span>New Task</span>
             </button>
           </div>
         </div>
 
+        {/* Row 2: Uniform Filter Bar */}
         <div className="tasks-toolbar-filters">
           {/* A. Instant Task Search Input */}
-        <div className="tasks-search-wrap">
-          <Search size={13} strokeWidth={2} className="tasks-search-icon" />
-          <input
-            type="text"
-            className="tasks-search-input"
-            placeholder="Filter tasks..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="tasks-search-clear"
-              onClick={() => setSearchQuery('')}
-              title="Clear search"
-            >
-              <X size={11} strokeWidth={2.5} />
-            </button>
-          )}
-        </div>
-
-        {/* B. Assignee Avatar Quick-Filter Chips */}
-        <div className="tasks-member-chips" role="group" aria-label="Filter by assignee">
-          <button
-            type="button"
-            className={`tasks-member-chip all${assigneeFilter === null ? ' active' : ''}`}
-            onClick={() => setAssigneeFilter(null)}
-            title="Show tasks for all members"
-          >
-            All
-          </button>
-          {memberChips.map(m => {
-            const initials = m.name.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || '?'
-            const isActive = assigneeFilter === m.id
-            const hue = m.name.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360
-            return (
+          <div className="tasks-search-wrap">
+            <Search size={13} strokeWidth={2} className="tasks-search-icon" />
+            <input
+              type="text"
+              className="tasks-search-input"
+              placeholder="Filter tasks..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
               <button
-                key={m.id}
                 type="button"
-                className={`tasks-member-chip avatar${isActive ? ' active' : ''}`}
-                onClick={() => setAssigneeFilter(isActive ? null : m.id)}
-                title={`Filter by: ${m.name}`}
-                style={{
-                  background: `oklch(0.68 0.18 ${hue})`,
-                }}
+                className="tasks-search-clear"
+                onClick={() => setSearchQuery('')}
+                title="Clear search"
               >
-                {initials}
+                <X size={11} strokeWidth={2.5} />
               </button>
-            )
-          })}
-        </div>
+            )}
+          </div>
+
+          {/* B. Labeled Assignee Quick-Filter Chips */}
+          <div className="tasks-assignee-group">
+            <span className="tasks-filter-group-label">Assignee</span>
+            <div className="tasks-member-chips" role="group" aria-label="Filter by assignee">
+              <button
+                type="button"
+                className={`tasks-member-chip all${assigneeFilter === null ? ' active' : ''}`}
+                onClick={() => setAssigneeFilter(null)}
+                title="Show tasks for all members"
+              >
+                All
+              </button>
+              {memberChips.map(m => {
+                const initials = getInitials(m.name)
+                const isActive = assigneeFilter === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`tasks-member-chip avatar${isActive ? ' active' : ''}`}
+                    onClick={() => setAssigneeFilter(isActive ? null : m.id)}
+                    title={`Filter by: ${m.name}`}
+                    style={{
+                      background: getAvatarColor(m.name),
+                    }}
+                  >
+                    {initials}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
         {/* C. Filter Popover (Priority, Status & Tags) */}
         <div className="tasks-popover-anchor" ref={filterRef}>
