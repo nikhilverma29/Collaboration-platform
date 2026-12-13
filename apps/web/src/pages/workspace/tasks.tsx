@@ -15,7 +15,8 @@ import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { workspaceSettingsApi, type WorkspaceMember } from '@/lib/settings-api'
 import { TaskDetailDrawer } from '@/components/tasks/task-detail-drawer'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
-import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus, type Column } from '@/types'
+import { formatTaskCode } from '@/lib/task-code'
+import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus, type Column, type Project } from '@/types'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -123,6 +124,7 @@ function UserAvatar({ initials, name, size = 20 }: { initials?: string; name?: s
 
 function TaskCard({
   task,
+  project,
   isDoneColumn,
   onSelect,
   onToggleComplete,
@@ -134,6 +136,7 @@ function TaskCard({
   onDropCard,
 }: {
   task: Task
+  project?: Project | null
   isDoneColumn?: boolean
   onSelect: (t: Task) => void
   onToggleComplete: (task: Task, currentlyDone: boolean) => void
@@ -147,9 +150,7 @@ function TaskCard({
   const done = task.status === 'DONE' || task.status === 'CANCELLED' || Boolean(isDoneColumn)
   const assigneeInitials = task.assignee?.displayName
     ?.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase() ?? '?'
-  const taskCode = task.seqId != null
-    ? `SYN-${task.seqId}`
-    : `SYN-${task.id.slice(-6).toUpperCase()}`
+  const taskCode = formatTaskCode(task, project)
 
   const subtasks = useTaskStore((s) => s.subtasksByTask[task.id]) ?? []
   const subtaskDone = subtasks.filter((s) => s.done).length
@@ -286,6 +287,7 @@ function TaskCard({
 
 function KanbanColumn({
   column,
+  project,
   tasks,
   onAddTask,
   onSelectTask,
@@ -302,6 +304,7 @@ function KanbanColumn({
   onDropOnCol,
 }: {
   column: Column
+  project?: Project | null
   tasks: Task[]
   onAddTask: (columnId: string) => void
   onSelectTask: (t: Task) => void
@@ -353,6 +356,7 @@ function KanbanColumn({
           <TaskCard
             key={task.id}
             task={task}
+            project={project}
             isDoneColumn={isDoneColumn}
             onSelect={onSelectTask}
             onToggleComplete={onToggleComplete}
@@ -476,12 +480,14 @@ function TableSubtaskIndicator({ taskId }: { taskId: string }) {
 
 function TaskTableRow({
   task,
+  project,
   isDone,
   onSelect,
   onToggleDone,
   onStatusChange,
 }: {
   task: Task
+  project?: Project | null
   isDone?: boolean
   onSelect: (t: Task) => void
   onToggleDone: (t: Task, currentlyDone: boolean) => void
@@ -490,9 +496,7 @@ function TaskTableRow({
   const done = isDone ?? (task.status === 'DONE' || task.status === 'CANCELLED')
   const displayStatus: TaskStatus = done && task.status !== 'DONE' && task.status !== 'CANCELLED' ? 'DONE' : task.status
   const statusCfg = STATUS_CONFIG[displayStatus] ?? STATUS_CONFIG.TODO
-  const taskCode = task.seqId != null
-    ? `SYN-${task.seqId}`
-    : `SYN-${task.id.slice(-6).toUpperCase()}`
+  const taskCode = formatTaskCode(task, project)
 
   return (
     <div
@@ -617,6 +621,7 @@ function TaskTableRow({
 
 function TaskTableStatusSection({
   stage,
+  project,
   tasks,
   isCollapsed,
   onToggleCollapse,
@@ -631,6 +636,7 @@ function TaskTableStatusSection({
   onSubmitInlineAdd,
 }: {
   stage: { status: TaskStatus; label: string; color: string }
+  project?: Project | null
   tasks: Task[]
   isCollapsed: boolean
   onToggleCollapse: () => void
@@ -712,6 +718,7 @@ function TaskTableStatusSection({
             <TaskTableRow
               key={task.id}
               task={task}
+              project={project}
               isDone={stage.status === 'DONE' || task.status === 'DONE' || task.status === 'CANCELLED'}
               onSelect={onSelectTask}
               onToggleDone={onToggleDone}
@@ -1063,6 +1070,11 @@ export function TasksPage() {
     return Array.from(set).sort()
   }, [tasksByColumn])
 
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  )
+
   // Filtered & sorted tasks by column
   const filteredTasksByColumn = useMemo(() => {
     const result: Record<string, Task[]> = {}
@@ -1070,11 +1082,16 @@ export function TasksPage() {
 
     for (const [colId, tasks] of Object.entries(tasksByColumn)) {
       let filtered = tasks.filter(task => {
-        // Search filter (title & description)
+        // Search filter (title, description & ticket code)
         if (query) {
+          const taskProject = task.projectId
+            ? (projects.find((p) => p.id === task.projectId) ?? activeProject)
+            : activeProject
+          const taskCode = formatTaskCode(task, taskProject).toLowerCase()
           const matchTitle = task.title.toLowerCase().includes(query)
           const matchDesc = task.description?.toLowerCase().includes(query)
-          if (!matchTitle && !matchDesc) return false
+          const matchCode = taskCode.includes(query) || (task.seqId != null && String(task.seqId) === query)
+          if (!matchTitle && !matchDesc && !matchCode) return false
         }
 
         // Assignee filter
@@ -1149,7 +1166,7 @@ export function TasksPage() {
     }
 
     return result
-  }, [tasksByColumn, searchQuery, assigneeFilter, priorityFilter, statusFilter, tagFilter, sortBy, searchParams, currentUser])
+  }, [tasksByColumn, projects, activeProject, searchQuery, assigneeFilter, priorityFilter, statusFilter, tagFilter, sortBy, searchParams, currentUser])
 
   const viewScope = searchParams.get('view')
   const isFiltered = Boolean(
@@ -1528,11 +1545,6 @@ export function TasksPage() {
     if (!draggedTaskId) return
     handleExecuteDrop(colId, null, null)
   }
-
-  const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) ?? null,
-    [projects, activeProjectId]
-  )
 
   useEffect(() => {
     setLabel(activeProject?.name ?? null)
@@ -1988,6 +2000,7 @@ export function TasksPage() {
               <KanbanColumn
                 key={col.id}
                 column={col}
+                project={activeProject}
                 tasks={filteredTasksByColumn[col.id] ?? []}
                 onAddTask={setCreateTaskCol}
                 onSelectTask={handleSelectTask}
@@ -2015,6 +2028,7 @@ export function TasksPage() {
             <TaskTableStatusSection
               key={stage.status}
               stage={stage}
+              project={activeProject}
               tasks={tasksByStatus[stage.status] ?? []}
               isCollapsed={Boolean(collapsedSections[stage.status])}
               onToggleCollapse={() => toggleCollapse(stage.status)}

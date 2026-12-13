@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/db";
 import { CreateProjectInput, UpdateProjectInput } from "@syncra/validators";
+import { deriveProjectKey } from "../../lib/project-key";
 
 export class ProjectService {
   /**
@@ -7,38 +8,56 @@ export class ProjectService {
    * Automatically creates a default "Main Board" with 4 standard columns.
    */
   static async create(workspaceId: string, userId: string, data: CreateProjectInput) {
-    const project = await prisma.project.create({
-      data: {
-        workspaceId,
-        createdById: userId,
-        name: data.name,
-        description: data.description,
-        // Auto-add the creator as a project member
-        members: {
-          create: { userId },
-        },
-        // Auto-create a default Kanban board with standard columns
-        boards: {
-          create: {
-            name: "Main Board",
-            columns: {
-              create: [
-                { name: "To Do",       position: 0 },
-                { name: "In Progress", position: 1 },
-                { name: "In Review",   position: 2 },
-                { name: "Done",        position: 3 },
-              ],
+    return prisma.$transaction(async (tx) => {
+      const existingProjects = await tx.project.findMany({
+        where: { workspaceId },
+        select: { key: true },
+      });
+      const existingKeys = existingProjects
+        .map((p) => p.key)
+        .filter((k): k is string => Boolean(k));
+
+      const projectKey = data.key
+        ? data.key.trim().toUpperCase()
+        : deriveProjectKey(data.name, existingKeys);
+
+      if (data.key && existingKeys.includes(projectKey)) {
+        throw new Error(`Project key "${projectKey}" is already in use in this workspace`);
+      }
+
+      return tx.project.create({
+        data: {
+          workspaceId,
+          createdById: userId,
+          name: data.name,
+          key: projectKey,
+          nextSeq: 1,
+          description: data.description,
+          // Auto-add the creator as a project member
+          members: {
+            create: { userId },
+          },
+          // Auto-create a default Kanban board with standard columns
+          boards: {
+            create: {
+              name: "Main Board",
+              columns: {
+                create: [
+                  { name: "To Do",       position: 0 },
+                  { name: "In Progress", position: 1 },
+                  { name: "In Review",   position: 2 },
+                  { name: "Done",        position: 3 },
+                ],
+              },
             },
           },
         },
-      },
-      include: {
-        boards: { include: { columns: { orderBy: { position: "asc" } } } },
-        members: true,
-      },
+        include: {
+          boards: { include: { columns: { orderBy: { position: "asc" } } } },
+          members: true,
+        },
+      });
     });
-
-    return project;
   }
 
   /**
@@ -84,7 +103,10 @@ export class ProjectService {
   static async update(projectId: string, workspaceId: string, data: UpdateProjectInput) {
     return prisma.project.update({
       where: { id: projectId, workspaceId },
-      data,
+      data: {
+        ...data,
+        ...(data.key !== undefined ? { key: data.key.trim().toUpperCase() } : {}),
+      },
     });
   }
 

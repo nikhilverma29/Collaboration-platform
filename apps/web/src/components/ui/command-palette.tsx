@@ -17,6 +17,7 @@ import {
   Plus,
 } from 'lucide-react'
 import { useTaskStore } from '@/stores/task-store'
+import { formatTaskCode } from '@/lib/task-code'
 import { useChatStore } from '@/stores/chat-store'
 
 // ---------------------------------------------------------------------------
@@ -152,7 +153,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     // 5. Task items (from currently loaded tasksByColumn)
     const flatTasks = Object.values(tasksByColumn).flat()
     const taskItems: CommandItem[] = flatTasks.map((t) => {
-      const taskCode = t.seqId ? `SYN-${t.seqId}` : `SYN-${t.id.slice(-6).toUpperCase()}`
+      const taskProject = projects.find((p) => p.id === t.projectId) ?? null
+      const taskCode = formatTaskCode(t, taskProject)
       return {
         id: `task-${t.id}`,
         label: t.title,

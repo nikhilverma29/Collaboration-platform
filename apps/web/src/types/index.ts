@@ -89,11 +89,19 @@ export interface TaskAssignee {
   avatarUrl?: string | null
 }
 
+export interface TaskProjectRef {
+  id: string
+  name: string
+  key?: string | null
+}
+
 export interface Task {
   id: string
   seqId?: number
   workspaceId: string
   projectId: string
+  projectKey?: string | null
+  project?: TaskProjectRef | null
   columnId: string
   title: string
   description?: string | null
@@ -130,6 +138,8 @@ export interface Project {
   id: string
   workspaceId: string
   name: string
+  key?: string | null
+  nextSeq?: number
   description?: string | null
   isArchived: boolean
   createdById: string

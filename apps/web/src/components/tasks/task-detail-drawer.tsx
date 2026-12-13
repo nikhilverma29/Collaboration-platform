@@ -22,6 +22,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { workspaceSettingsApi, type WorkspaceMember } from '@/lib/settings-api'
 import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus } from '@/types'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
+import { formatTaskCode } from '@/lib/task-code'
 
 // ---------------------------------------------------------------------------
 // Helpers to read storage without calling Zustand set during render
@@ -156,6 +157,7 @@ export interface TaskDetailDrawerProps {
 export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawerProps) {
   const currentUser = useAuthStore((s) => s.user)
   const tenant = useAuthStore((s) => s.tenant)
+  const projects = useTaskStore((s) => s.projects)
 
   const {
     updateTask,
@@ -228,7 +230,8 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
 
   // ── Derived values ────────────────────────────────────────────────────
   const taskId = task.id
-  const taskCode = `SYN-${taskId.slice(-6).toUpperCase()}`
+  const taskProject = projects.find((p) => p.id === task.projectId) ?? { name: projectName, key: null }
+  const taskCode = formatTaskCode(task, taskProject)
   const completedSubtasks = subtasks.filter((s) => s.done).length
   const subtaskProgress = subtasks.length > 0 ? Math.round((completedSubtasks / subtasks.length) * 100) : 0
 

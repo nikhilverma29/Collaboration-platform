@@ -13,8 +13,9 @@ import { messagesApi } from '@/lib/chat-api'
 import type { Channel, ChatMessage } from '@/lib/chat-api'
 import { workspaceSettingsApi } from '@/lib/settings-api'
 import { projectsApi, boardsApi, tasksApi } from '@/lib/tasks-api'
-import type { Task, TaskPriority, TaskStatus } from '@/types'
+import type { Project, Task, TaskPriority, TaskStatus } from '@/types'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
+import { formatTaskCode, getTaskPrefix, parseTaskCode } from '@/lib/task-code'
 
 // ---------------------------------------------------------------------------
 // Emoji quick-picker (minimal — 12 common emojis)
@@ -81,8 +82,64 @@ const PRIORITY_LABELS: Record<string, string> = {
 }
 
 interface TaskUnfurlCardProps {
-  code: string // e.g. "K8Z98Q"
+  code: string // e.g. "MOB-1" or legacy "SYN-K8Z98Q"
   onNavigate: (taskId: string) => void
+}
+
+const TASK_REF_REGEX =
+  /(?<![A-Za-z0-9/])#([A-Za-z][A-Za-z0-9]{1,5})-([A-Za-z0-9]{1,6})\b|\b([A-Z][A-Z0-9]{1,5})-(\d{1,6})\b|\b(SYN)-([A-Z0-9]{6})\b/g
+
+function extractTaskRefCode(match: RegExpMatchArray): string {
+  const prefix = (match[1] ?? match[3] ?? match[5] ?? '').toUpperCase()
+  const token = (match[2] ?? match[4] ?? match[6] ?? '').toUpperCase()
+  return `${prefix}-${token}`
+}
+
+function matchesTaskCodeRef(task: Task, rawCode: string, projectsList: Project[]): boolean {
+  const parsed = parseTaskCode(rawCode)
+  if (!parsed) return false
+  const proj = projectsList.find((p) => p.id === task.projectId) ?? null
+  const taskPrefix = getTaskPrefix(task, proj)
+  if (task.seqId != null && String(task.seqId) === parsed.token && taskPrefix === parsed.prefix) {
+    return true
+  }
+  const shortId = task.id.slice(-6).toUpperCase()
+  return shortId === parsed.token && (parsed.prefix === 'SYN' || parsed.prefix === taskPrefix)
+}
+
+async function resolveTaskByCode(
+  rawCode: string,
+  tasksByColumn: Record<string, Task[]>,
+  storeProjects: Project[]
+): Promise<{ task: Task; projectsList: Project[] } | null> {
+  const allLocal = Object.values(tasksByColumn).flat()
+  const localMatch = allLocal.find((t) => matchesTaskCodeRef(t, rawCode, storeProjects))
+  if (localMatch) {
+    return { task: localMatch, projectsList: storeProjects }
+  }
+
+  let currentProjects = storeProjects
+  if (currentProjects.length === 0) {
+    currentProjects = await projectsApi.list().catch(() => [])
+  }
+
+  const parsed = parseTaskCode(rawCode)
+  const prioritizedProjects = parsed
+    ? [...currentProjects].sort((a, b) => {
+        const aExact = a.key?.toUpperCase() === parsed.prefix ? 0 : 1
+        const bExact = b.key?.toUpperCase() === parsed.prefix ? 0 : 1
+        return aExact - bExact
+      })
+    : currentProjects
+
+  for (const p of prioritizedProjects) {
+    const pTasks = await tasksApi.list({ projectId: p.id }).catch(() => [])
+    const found = pTasks.find((t) => matchesTaskCodeRef(t, rawCode, currentProjects))
+    if (found) {
+      return { task: found, projectsList: currentProjects }
+    }
+  }
+  return null
 }
 
 function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
@@ -90,48 +147,20 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
   const projects = useTaskStore((s) => s.projects)
   const [resolution, setResolution] = useState<'loading' | 'found' | 'not_found'>('loading')
   const [resolvedTask, setResolvedTask] = useState<Task | null>(null)
+  const [resolvedProjects, setResolvedProjects] = useState<Project[]>(projects)
 
   useEffect(() => {
     let isMounted = true
-    const upperCode = code.toUpperCase()
 
-    // 1. Check local tasksByColumn first
-    const allLocal = Object.values(tasksByColumn).flat()
-    const match = allLocal.find((t) =>
-      (t.seqId != null
-        ? `${t.seqId}` === upperCode
-        : t.id.slice(-6).toUpperCase() === upperCode)
-    )
-
-    if (match) {
-      setResolvedTask(match)
-      setResolution('found')
-      return
-    }
-
-    // 2. If not found locally, search workspace projects
-    const searchWorkspace = async () => {
+    const lookup = async () => {
       try {
-        let currentProjects = projects
-        if (currentProjects.length === 0) {
-          currentProjects = await projectsApi.list().catch(() => [])
-        }
-        for (const p of currentProjects) {
-          const pTasks = await tasksApi.list({ projectId: p.id }).catch(() => [])
-          const found = pTasks.find((t) =>
-            (t.seqId != null
-              ? `${t.seqId}` === upperCode
-              : t.id.slice(-6).toUpperCase() === upperCode)
-          )
-          if (found) {
-            if (isMounted) {
-              setResolvedTask(found)
-              setResolution('found')
-            }
-            return
-          }
-        }
-        if (isMounted) {
+        const result = await resolveTaskByCode(code, tasksByColumn, projects)
+        if (!isMounted) return
+        if (result) {
+          setResolvedTask(result.task)
+          setResolvedProjects(result.projectsList)
+          setResolution('found')
+        } else {
           setResolution('not_found')
         }
       } catch {
@@ -141,7 +170,7 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
       }
     }
 
-    searchWorkspace()
+    lookup()
 
     return () => {
       isMounted = false
@@ -154,7 +183,7 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
         <div className="task-unfurl-card-accent" />
         <div className="task-unfurl-card-body">
           <div className="task-unfurl-card-top">
-            <span className="msg-task-badge-code">SYN-{code.toUpperCase()}</span>
+            <span className="msg-task-badge-code">{code.toUpperCase()}</span>
             <div className="task-unfurl-card-skeleton" />
           </div>
         </div>
@@ -169,7 +198,7 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
         <div className="task-unfurl-card-body">
           <div className="task-unfurl-card-top">
             <span className="msg-task-badge-code" style={{ opacity: 0.7 }}>
-              SYN-{code.toUpperCase()}
+              {code.toUpperCase()}
             </span>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-disabled)' }}>
               Task not found in this workspace
@@ -183,6 +212,11 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
   const statusInfo = STATUS_CONFIG[resolvedTask.status] || STATUS_CONFIG.TODO
   const priorityText = PRIORITY_LABELS[resolvedTask.priority] || resolvedTask.priority
   const assigneeText = resolvedTask.assignee?.displayName ? `👤 ${resolvedTask.assignee.displayName}` : '👤 Unassigned'
+  const resolvedProject =
+    resolvedProjects.find((p) => p.id === resolvedTask.projectId) ??
+    projects.find((p) => p.id === resolvedTask.projectId) ??
+    null
+  const displayCode = formatTaskCode(resolvedTask, resolvedProject)
 
   return (
     <div
@@ -212,7 +246,7 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
             }}
           />
           <span className="msg-task-badge-code">
-            SYN-{code.toUpperCase()}
+            {displayCode}
           </span>
           <span className="task-unfurl-card-title">
             {resolvedTask.title}
@@ -259,35 +293,14 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
   const tasksByColumn = useTaskStore((s) => s.tasksByColumn)
   const projects = useTaskStore((s) => s.projects)
 
-  // Match #SYN-1 or SYN-1 (1-6 alphanumeric characters)
-  const matches = Array.from(content.matchAll(/(#?SYN-([A-Z0-9]{1,6}))\b/gi))
+  // Match #MOB-1, MOB-1, #cpr-12, or legacy SYN-K8Z98Q without triggering on prose hyphens
+  const matches = Array.from(content.matchAll(TASK_REF_REGEX))
 
   const handleTokenClick = async (code: string) => {
-    const upperCode = code.toUpperCase()
-    // 1. Search local tasks
-    const allLocal = Object.values(tasksByColumn).flat()
-    const match = allLocal.find((t) =>
-      (t.seqId != null ? `${t.seqId}` === upperCode : t.id.slice(-6).toUpperCase() === upperCode)
-    )
-    if (match) {
-      onNavigate(match.id)
-      return
-    }
-    // 2. Search workspace projects
     try {
-      let currentProjects = projects
-      if (currentProjects.length === 0) {
-        currentProjects = await projectsApi.list().catch(() => [])
-      }
-      for (const p of currentProjects) {
-        const pTasks = await tasksApi.list({ projectId: p.id }).catch(() => [])
-        const found = pTasks.find((t) =>
-          (t.seqId != null ? `${t.seqId}` === upperCode : t.id.slice(-6).toUpperCase() === upperCode)
-        )
-        if (found) {
-          onNavigate(found.id)
-          return
-        }
+      const result = await resolveTaskByCode(code, tasksByColumn, projects)
+      if (result) {
+        onNavigate(result.task.id)
       }
     } catch {
       // fallback
@@ -301,15 +314,56 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
   // Unique task codes
   const uniqueCodes: string[] = []
   for (const m of matches) {
-    const code = m[2].toUpperCase()
+    const code = extractTaskRefCode(m)
     if (!uniqueCodes.includes(code)) {
       uniqueCodes.push(code)
     }
   }
 
-  // Rule: Check if the message is pasted alone (consists strictly of task codes separated by commas/whitespace)
-  const trimmed = content.trim()
-  const isPastedAlone = /^(#?SYN-[A-Z0-9]{1,6}[\s,]*)+$/i.test(trimmed)
+  // Render rich cards only when the message consists strictly of task codes (with whitespace/commas)
+  interface Segment {
+    text: string
+    isToken: boolean
+    code?: string
+  }
+
+  const segments: Segment[] = []
+  let lastIndex = 0
+  let nonTokenText = ''
+
+  for (const match of matches) {
+    const matchIndex = match.index ?? 0
+    const matchFull = match[0]
+    const fullCode = extractTaskRefCode(match)
+
+    if (matchIndex > lastIndex) {
+      const plain = content.slice(lastIndex, matchIndex)
+      nonTokenText += plain
+      segments.push({
+        text: plain,
+        isToken: false,
+      })
+    }
+
+    segments.push({
+      text: fullCode,
+      isToken: true,
+      code: fullCode,
+    })
+
+    lastIndex = matchIndex + matchFull.length
+  }
+
+  if (lastIndex < content.length) {
+    const tail = content.slice(lastIndex)
+    nonTokenText += tail
+    segments.push({
+      text: tail,
+      isToken: false,
+    })
+  }
+
+  const isPastedAlone = nonTokenText.replace(/[\s,]+/g, '') === ''
   if (isPastedAlone && uniqueCodes.length > 0) {
     // Render only the rich interactive unfurl cards
     return (
@@ -321,44 +375,6 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
     )
   }
 
-  // Otherwise: Render text with clickable inline token chips, NO cards underneath
-  interface Segment {
-    text: string
-    isToken: boolean
-    code?: string
-  }
-
-  const segments: Segment[] = []
-  let lastIndex = 0
-
-  for (const match of matches) {
-    const matchIndex = match.index ?? 0
-    const matchFull = match[0]
-    const rawCode = match[2].toUpperCase()
-
-    if (matchIndex > lastIndex) {
-      segments.push({
-        text: content.slice(lastIndex, matchIndex),
-        isToken: false,
-      })
-    }
-
-    segments.push({
-      text: `SYN-${rawCode}`,
-      isToken: true,
-      code: rawCode,
-    })
-
-    lastIndex = matchIndex + matchFull.length
-  }
-
-  if (lastIndex < content.length) {
-    segments.push({
-      text: content.slice(lastIndex),
-      isToken: false,
-    })
-  }
-
   return (
     <p className="chat-message-content">
       {segments.map((seg, i) =>
@@ -367,7 +383,7 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
             key={i}
             className="syn-ref-token"
             onClick={() => handleTokenClick(seg.code!)}
-            title={`Open task SYN-${seg.code}`}
+            title={`Open task ${seg.code}`}
             role="button"
             tabIndex={0}
           >
@@ -1013,7 +1029,7 @@ function MessageInput({ channelId, channelName }: { channelId: string; channelNa
       </div>
       <div className="chat-input-hint">
         <span><strong>Return</strong> to send · <strong>Shift + Return</strong> for new line</span>
-        <span>Type <strong>#SYN-ID</strong> to reference tasks</span>
+        <span>Type <strong>#MOB-1</strong> to reference tasks</span>
       </div>
     </div>
   )
@@ -1385,9 +1401,10 @@ export function ChatPage() {
               [msgToTaskSource.id]: {
                 id: task.id,
                 title: task.title,
-                code: task.seqId != null
-                  ? `SYN-${task.seqId}`
-                  : `SYN-${task.id.slice(-6).toUpperCase()}`,
+                code: formatTaskCode(
+                  task,
+                  useTaskStore.getState().projects.find((p) => p.id === task.projectId) ?? null
+                ),
               },
             }))
             setMsgToTaskSource(null)

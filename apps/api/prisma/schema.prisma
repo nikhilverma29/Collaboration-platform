@@ -285,6 +285,8 @@ model Project {
   id          String   @id @default(cuid())
   workspaceId String
   name        String
+  key         String?
+  nextSeq     Int      @default(1)
   description String?
   isArchived  Boolean  @default(false)
   createdById String
@@ -296,6 +298,7 @@ model Project {
   members     ProjectMember[]
   boards      Board[]
 
+  @@unique([workspaceId, key])
   @@index([workspaceId])
   @@index([createdById])
   @@map("projects")
@@ -401,6 +404,7 @@ model Task {
 
   @@index([workspaceId])
   @@index([projectId])
+  @@index([projectId, seqId])
   @@index([columnId])
   @@index([assigneeId])
   @@index([status])

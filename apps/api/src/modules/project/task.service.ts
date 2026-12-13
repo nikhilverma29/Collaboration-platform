@@ -1,6 +1,38 @@
 import { prisma } from "../../lib/db";
 import { CreateTaskInput, UpdateTaskInput, MoveTaskInput, TaskFilterQuery } from "@syncra/validators";
 import { Prisma, TaskStatus } from "@prisma/client";
+import { deriveProjectKey } from "../../lib/project-key";
+
+export const TASK_COLUMN_PROJECT_INCLUDE = {
+  select: {
+    id: true,
+    name: true,
+    board: {
+      select: {
+        project: {
+          select: { id: true, name: true, key: true },
+        },
+      },
+    },
+  },
+} as const;
+
+export function attachProjectInfo<
+  T extends {
+    column?: {
+      id?: string;
+      name?: string;
+      board?: { project?: { id: string; name: string; key: string | null } } | null;
+    } | null;
+  }
+>(task: T) {
+  const project = task.column?.board?.project ?? null;
+  return {
+    ...task,
+    projectKey: project?.key ?? null,
+    project,
+  };
+}
 
 export class TaskService {
   
@@ -19,35 +51,40 @@ export class TaskService {
     if (query.status) where.status = query.status;
     if (query.label) where.labels = { contains: query.label, mode: 'insensitive' };
 
-    return prisma.task.findMany({
+    const tasks = await prisma.task.findMany({
       where,
       include: {
         assignee: { select: { id: true, displayName: true, avatarUrl: true } },
         reporter: { select: { id: true, displayName: true, avatarUrl: true } },
+        column: TASK_COLUMN_PROJECT_INCLUDE,
       },
       orderBy: [
         { columnId: 'asc' },
         { position: 'asc' }
       ]
     });
+
+    return tasks.map(attachProjectInfo);
   }
 
   /**
    * Get full details of a single task, including its history.
    */
   static async getById(taskId: string, workspaceId: string) {
-    return prisma.task.findFirst({
+    const task = await prisma.task.findFirst({
       where: { id: taskId, workspaceId },
       include: {
         assignee: { select: { id: true, displayName: true, avatarUrl: true } },
         reporter: { select: { id: true, displayName: true, avatarUrl: true } },
-        column: { select: { id: true, name: true } },
+        column: TASK_COLUMN_PROJECT_INCLUDE,
         history: {
           orderBy: { createdAt: 'desc' },
           include: { actor: { select: { id: true, displayName: true, avatarUrl: true } } }
         }
       },
     });
+
+    return task ? attachProjectInfo(task) : null;
   }
 
   /**
@@ -63,13 +100,47 @@ export class TaskService {
       position = lastTask ? lastTask.position + 1 : 0;
     }
 
-    // Run creation and initial history log in a transaction
+    // Run creation, atomic per-project sequence increment, and initial history log in a transaction
     return prisma.$transaction(async (tx) => {
+      const updatedProj = await tx.project.update({
+        where: { id: data.projectId },
+        data: { nextSeq: { increment: 1 } },
+        select: { nextSeq: true, key: true, name: true, workspaceId: true },
+      });
+
+      let assignedSeqId = updatedProj.nextSeq - 1;
+      const maxSeqAgg = await tx.task.aggregate({
+        where: { projectId: data.projectId },
+        _max: { seqId: true },
+      });
+      const minNextSeq = (maxSeqAgg._max.seqId ?? 0) + 1;
+
+      const projectPatch: Prisma.ProjectUpdateInput = {};
+      if (assignedSeqId < minNextSeq) {
+        assignedSeqId = minNextSeq;
+        projectPatch.nextSeq = assignedSeqId + 1;
+      }
+      if (!updatedProj.key) {
+        const wsProjects = await tx.project.findMany({
+          where: { workspaceId: updatedProj.workspaceId },
+          select: { key: true },
+        });
+        const existingKeys = wsProjects.map((p) => p.key).filter((k): k is string => Boolean(k));
+        projectPatch.key = deriveProjectKey(updatedProj.name, existingKeys);
+      }
+      if (Object.keys(projectPatch).length > 0) {
+        await tx.project.update({
+          where: { id: data.projectId },
+          data: projectPatch,
+        });
+      }
+
       const task = await tx.task.create({
         data: {
           workspaceId,
           projectId: data.projectId,
           columnId: data.columnId,
+          seqId: assignedSeqId,
           title: data.title,
           description: data.description,
           priority: data.priority,
@@ -81,8 +152,9 @@ export class TaskService {
           position,
         },
         include: {
-          assignee: { select: { id: true, displayName: true, avatarUrl: true } }
-        }
+          assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+          column: TASK_COLUMN_PROJECT_INCLUDE,
+        },
       });
 
       await tx.taskHistory.create({
@@ -94,7 +166,7 @@ export class TaskService {
         }
       });
 
-      return task;
+      return attachProjectInfo(task);
     });
   }
 
@@ -113,7 +185,8 @@ export class TaskService {
           dueDate: data.dueDate ? new Date(data.dueDate) : data.dueDate === null ? null : undefined,
         },
         include: {
-          assignee: { select: { id: true, displayName: true, avatarUrl: true } }
+          assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+          column: TASK_COLUMN_PROJECT_INCLUDE,
         }
       });
 
@@ -155,7 +228,7 @@ export class TaskService {
         await tx.taskHistory.createMany({ data: historyEntries });
       }
 
-      return task;
+      return attachProjectInfo(task);
     });
   }
 
@@ -198,6 +271,7 @@ export class TaskService {
         },
         include: {
           assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+          column: TASK_COLUMN_PROJECT_INCLUDE,
         },
       });
 
@@ -222,7 +296,7 @@ export class TaskService {
         await tx.taskHistory.createMany({ data: historyEntries });
       }
 
-      return task;
+      return attachProjectInfo(task);
     });
   }
 

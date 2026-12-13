@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/db";
+import { TASK_COLUMN_PROJECT_INCLUDE, attachProjectInfo } from "../project/task.service";
 
 export class SearchService {
 
@@ -18,12 +19,34 @@ export class SearchService {
   static async searchTasks(workspaceId: string, q: string, limit: number) {
     const query = this.formatQuery(q);
 
-    // If formatting wiped the query (e.g., only symbols), fallback to simple contains
-    const searchFilter = query === q && !query.match(/[a-zA-Z0-9]/)
+    const codeMatch = /^#?([A-Z][A-Z0-9]{1,5})-(\d+)$/i.exec(q.trim());
+    const seqNum = codeMatch ? Number(codeMatch[2]) : NaN;
+    const hasValidCode = Boolean(
+      codeMatch &&
+        Number.isInteger(seqNum) &&
+        seqNum >= 1 &&
+        seqNum <= 2147483647
+    );
+
+    const textFilter = query === q && !query.match(/[a-zA-Z0-9]/)
       ? { OR: [{ title: { contains: q, mode: "insensitive" as const } }, { description: { contains: q, mode: "insensitive" as const } }] }
       : { OR: [{ title: { search: query } }, { description: { search: query } }] };
 
-    return prisma.task.findMany({
+    const searchFilter = hasValidCode && codeMatch
+      ? {
+          OR: [
+            ...textFilter.OR,
+            {
+              AND: [
+                { seqId: seqNum },
+                { column: { board: { project: { key: codeMatch[1]!.toUpperCase() } } } },
+              ],
+            },
+          ],
+        }
+      : textFilter;
+
+    const tasks = await prisma.task.findMany({
       where: {
         workspaceId,
         ...searchFilter,
@@ -31,10 +54,13 @@ export class SearchService {
       take: limit,
       include: {
         assignee: { select: { id: true, displayName: true } },
+        column: TASK_COLUMN_PROJECT_INCLUDE,
       },
       // Using createdAt as a proxy for ranking if FTS doesn't expose ts_rank directly via Prisma
       orderBy: { createdAt: "desc" },
     });
+
+    return tasks.map(attachProjectInfo);
   }
 
   /**
