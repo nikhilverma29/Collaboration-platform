@@ -1154,6 +1154,31 @@ html.dark .rail {
 .sidebar-item:hover { background: var(--surface-hover); color: var(--text-primary); }
 .sidebar-item.active { background: var(--accent-ghost); color: var(--accent-brand); font-weight: 500; }
 
+/* Scoped Chat sidebar refinements — consistent icon rail and quiet navigation sizing */
+.chat-sidebar-content .sidebar-section-header-row {
+  padding: 0.25rem 0.5rem 0.25rem 0.625rem;
+}
+.chat-sidebar-content .sidebar-item {
+  padding-left: 0.625rem;
+  font-size: 13.5px;
+  font-weight: 450;
+}
+.chat-sidebar-content .sidebar-item.active {
+  font-weight: 600;
+}
+.chat-sidebar-content .sidebar-item.unread .sidebar-item-label {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.chat-sidebar-item-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 /* Item label — flex-1 so it truncates when unread badge is present */
 .sidebar-item-label {
   flex: 1;
@@ -4404,6 +4429,9 @@ html.dark .topbar {
   flex-shrink: 0;
   gap: 0.75rem;
 }
+.dark .chat-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
 
 .chat-header-name {
   font-size: 0.9375rem;
@@ -4436,10 +4464,13 @@ html.dark .topbar {
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
-  color: var(--text-disabled);
+  color: var(--text-secondary);
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+.dark .chat-date-divider {
+  color: #8b949e;
 }
 .chat-date-divider::before,
 .chat-date-divider::after {
@@ -4481,12 +4512,15 @@ html.dark .topbar {
 /* Continuation timestamp — shown only on hover */
 .chat-msg-cont-time {
   font-size: 0.5625rem;
-  color: var(--text-disabled);
+  color: var(--text-secondary);
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-standard);
   line-height: 1.6;
   user-select: none;
   white-space: nowrap;
+}
+.dark .chat-msg-cont-time {
+  color: #8b949e;
 }
 .chat-message:hover .chat-msg-cont-time {
   opacity: 1;
@@ -4500,20 +4534,23 @@ html.dark .topbar {
 }
 
 .chat-message-author {
-  font-size: 0.875rem;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .chat-message-time {
   font-size: 0.625rem;
-  color: var(--text-disabled);
+  color: var(--text-secondary);
+}
+.dark .chat-message-time {
+  color: #8b949e;
 }
 
 .chat-message-content {
-  font-size: 0.875rem;
+  font-size: 15px;
   color: var(--text-primary);
-  line-height: 1.5;
+  line-height: 1.55;
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
@@ -4650,7 +4687,6 @@ html.dark .topbar {
 .chat-input-wrapper {
   padding: 0.625rem 1rem 0.75rem;
   flex-shrink: 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .chat-input-box {
@@ -4673,7 +4709,7 @@ html.dark .topbar {
   border: none;
   background: transparent;
   outline: none;
-  font-size: 0.9375rem;
+  font-size: 15px;
   color: var(--text-primary);
   font-family: inherit;
   resize: none;
@@ -6275,11 +6311,14 @@ html.dark .topbar {
   justify-content: space-between;
   padding: 0.3125rem 0.5rem 0;
   font-size: 0.6875rem;
-  color: var(--text-disabled);
+  color: var(--text-secondary);
   user-select: none;
 }
+.dark .chat-input-hint {
+  color: #8b949e;
+}
 .chat-input-hint strong {
-  color: var(--text-tertiary);
+  color: var(--text-primary);
   font-weight: 500;
 }
 

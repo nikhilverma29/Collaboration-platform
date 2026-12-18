@@ -8,7 +8,6 @@ import {
   CheckSquare,
   UserCheck,
   CalendarClock,
-  Hash,
   FileText,
   Sparkles,
   AlertCircle,
@@ -183,18 +182,29 @@ function ChannelsSection({ filter }: { filter: string }) {
 
   return (
     <div className="sidebar-subsection">
-      <div
-        className="sidebar-subsection-header"
-        onClick={() => setOpen((o) => !o)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && setOpen((o) => !o)}
-      >
-        <ChevronRight size={10} strokeWidth={2.5} className={`sidebar-chevron${open ? ' open' : ''}`} />
-        <Hash size={12} strokeWidth={1.75} style={{ color: 'var(--text-disabled)', flexShrink: 0 }} />
-        <span style={{ flex: 1, minWidth: 0 }}>Channels</span>
+      <div className="sidebar-section-header-row">
         <button
+          type="button"
+          className="sidebar-group-label"
+          style={{
+            margin: 0,
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            textAlign: 'left',
+            fontFamily: 'inherit',
+          }}
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          title={open ? 'Collapse Channels' : 'Expand Channels'}
+        >
+          Channels
+        </button>
+        <button
+          type="button"
           className="sidebar-add-btn"
+          style={{ opacity: 1 }}
           title="New channel"
           aria-label="Create new channel"
           onClick={(e) => {
@@ -218,7 +228,7 @@ function ChannelsSection({ filter }: { filter: string }) {
           {!channelsLoading && !channelsError && filteredChannels.length === 0 && (
             <button
               className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '1.25rem', gap: '0.375rem' }}
+              style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}
               onClick={(e) => {
                 e.stopPropagation()
                 setShowCreateChannel(true)
@@ -226,7 +236,9 @@ function ChannelsSection({ filter }: { filter: string }) {
               }}
               title={filter ? 'No matching channels — create one' : 'Create your first channel'}
             >
-              <Plus size={11} strokeWidth={2} style={{ flexShrink: 0 }} />
+              <span className="chat-sidebar-item-icon">
+                <Plus size={11} strokeWidth={2} />
+              </span>
               <span className="sidebar-item-label">{filter ? 'Create channel' : 'Create first channel'}</span>
             </button>
           )}
@@ -238,18 +250,20 @@ function ChannelsSection({ filter }: { filter: string }) {
             return (
               <button
                 key={ch.id}
-                className={`sidebar-item${isActive ? ' active' : ''}`}
+                className={`sidebar-item${isActive ? ' active' : ''}${unread > 0 ? ' unread' : ''}`}
                 title={ch.name ? `#${ch.name}` : 'channel'}
                 onClick={async () => {
                   await setActiveChannel(ch.id)
                   navigate('/workspace/chat')
                 }}
               >
-                {isPrivate ? (
-                  <Lock size={12} strokeWidth={1.75} style={{ flexShrink: 0, color: isActive ? 'var(--accent-brand)' : 'var(--text-disabled)' }} />
-                ) : (
-                  <span style={{ flexShrink: 0, fontSize: '14px', fontWeight: 600, color: isActive ? 'var(--accent-brand)' : 'var(--text-disabled)', lineHeight: 1 }}>#</span>
-                )}
+                <span className="chat-sidebar-item-icon">
+                  {isPrivate ? (
+                    <Lock size={12} strokeWidth={1.75} style={{ color: isActive ? 'var(--accent-brand)' : 'var(--text-tertiary)' }} />
+                  ) : (
+                    <span style={{ fontSize: '14px', fontWeight: 600, color: isActive ? 'var(--accent-brand)' : 'var(--text-tertiary)', lineHeight: 1 }}>#</span>
+                  )}
+                </span>
                 <span className="sidebar-item-label">{ch.name}</span>
                 <ItemBadge unread={unread} />
               </button>
@@ -283,19 +297,30 @@ function DmSection({ filter }: { filter: string }) {
   })
 
   return (
-    <div className="sidebar-subsection" style={{ marginTop: '0.625rem' }}>
-      <div
-        className="sidebar-subsection-header"
-        onClick={() => setOpen((o) => !o)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && setOpen((o) => !o)}
-      >
-        <ChevronRight size={10} strokeWidth={2.5} className={`sidebar-chevron${open ? ' open' : ''}`} />
-        <MessageSquare size={12} strokeWidth={1.75} style={{ color: 'var(--text-disabled)', flexShrink: 0 }} />
-        <span style={{ flex: 1, minWidth: 0 }}>Direct Messages</span>
+    <div className="sidebar-subsection" style={{ marginTop: '0.75rem' }}>
+      <div className="sidebar-section-header-row">
         <button
+          type="button"
+          className="sidebar-group-label"
+          style={{
+            margin: 0,
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            textAlign: 'left',
+            fontFamily: 'inherit',
+          }}
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          title={open ? 'Collapse Direct Messages' : 'Expand Direct Messages'}
+        >
+          Direct Messages
+        </button>
+        <button
+          type="button"
           className="sidebar-add-btn"
+          style={{ opacity: 1 }}
           title="New direct message"
           aria-label="New direct message"
           onClick={(e) => {
@@ -312,11 +337,13 @@ function DmSection({ filter }: { filter: string }) {
           {filteredDms.length === 0 && !filter && (
             <button
               className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '1.25rem', gap: '0.375rem' }}
+              style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}
               onClick={() => navigate('/workspace/chat?action=new-dm')}
               title="Start a new direct message"
             >
-              <Plus size={11} strokeWidth={2} style={{ flexShrink: 0 }} />
+              <span className="chat-sidebar-item-icon">
+                <Plus size={11} strokeWidth={2} />
+              </span>
               <span className="sidebar-item-label">New Message</span>
             </button>
           )}
@@ -324,11 +351,13 @@ function DmSection({ filter }: { filter: string }) {
           {filteredDms.length === 0 && filter && (
             <button
               className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '13px', paddingLeft: '1.25rem', gap: '0.375rem' }}
+              style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}
               onClick={() => navigate('/workspace/chat?action=new-dm')}
               title="No matching conversations — start a new message"
             >
-              <Plus size={11} strokeWidth={2} style={{ flexShrink: 0 }} />
+              <span className="chat-sidebar-item-icon">
+                <Plus size={11} strokeWidth={2} />
+              </span>
               <span className="sidebar-item-label">New Message</span>
             </button>
           )}
@@ -342,23 +371,24 @@ function DmSection({ filter }: { filter: string }) {
             return (
               <button
                 key={dm.id}
-                className={`sidebar-item${isActive ? ' active' : ''}`}
+                className={`sidebar-item${isActive ? ' active' : ''}${unread > 0 ? ' unread' : ''}`}
                 title={name}
                 onClick={async () => {
                   await setActiveChannel(dm.id)
                   navigate('/workspace/chat')
                 }}
               >
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--success)',
-                    flexShrink: 0,
-                  }}
-                  title="Online"
-                />
+                <span className="chat-sidebar-item-icon">
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--success)',
+                    }}
+                    title="Online"
+                  />
+                </span>
                 <span className="sidebar-item-label">{name}</span>
                 <ItemBadge unread={unread} />
               </button>
@@ -631,7 +661,7 @@ function TasksSidebarContent() {
 /** Chat mode — Channels + Direct Messages (Single Source of Truth) */
 function ChatSidebarContent({ filter }: { filter: string }) {
   return (
-    <div className="sidebar-body no-scrollbar">
+    <div className="sidebar-body no-scrollbar chat-sidebar-content">
       <ChannelsSection filter={filter} />
       <DmSection filter={filter} />
     </div>
