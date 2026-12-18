@@ -690,6 +690,13 @@ img, svg, video { display: block; max-width: 100%; }
   position: relative;
 }
 
+.dark .app-sidebar,
+.dark .sidebar,
+.dark .workspace-sidebar {
+  background: var(--surface-base); /* #0A0A0A */
+  border-right-color: rgba(255, 255, 255, 0.08);
+}
+
 .app-sidebar.collapsed {
   width: 0;
   border-right: none;
@@ -3920,6 +3927,11 @@ html.dark .topbar {
   flex-shrink: 0;
 }
 
+.dark .settings-nav {
+  background: var(--surface-base); /* #0A0A0A */
+  border-right-color: rgba(255, 255, 255, 0.08);
+}
+
 .settings-nav-header {
   font-size: 0.6875rem;
   font-weight: 600;
@@ -4163,6 +4175,11 @@ html.dark .topbar {
   flex-shrink: 0;
   transition: width var(--duration-normal) var(--ease-standard),
               min-width var(--duration-normal) var(--ease-standard);
+}
+
+.dark .chat-sidebar {
+  background: var(--surface-base); /* #0A0A0A */
+  border-right-color: rgba(255, 255, 255, 0.08);
 }
 .chat-sidebar.collapsed {
   width: 2.75rem;
