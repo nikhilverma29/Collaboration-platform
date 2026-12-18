@@ -3,7 +3,8 @@ import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Hash, Lock, Plus, Send, Smile,
   Edit3, Trash2, X, Loader2, MessageSquare,
-  Users, CheckSquare,
+  Users, CheckSquare, Paperclip, AtSign, User,
+  AlertCircle, ArrowUp, Minus, Flag,
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -15,7 +16,7 @@ import { workspaceSettingsApi } from '@/lib/settings-api'
 import { projectsApi, boardsApi, tasksApi } from '@/lib/tasks-api'
 import type { Project, Task, TaskPriority, TaskStatus } from '@/types'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
-import { formatTaskCode, getTaskPrefix, parseTaskCode } from '@/lib/task-code'
+import { deriveProjectPrefix, formatTaskCode, getTaskPrefix, parseTaskCode } from '@/lib/task-code'
 
 // ---------------------------------------------------------------------------
 // Emoji quick-picker (minimal — 12 common emojis)
@@ -36,9 +37,13 @@ function formatDate(iso: string) {
   const d = new Date(iso)
   const now = new Date()
   if (d.toDateString() === now.toDateString()) return 'Today'
-  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1)
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+  }
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
@@ -66,19 +71,19 @@ function ChannelIcon({ type, size = 13 }: { type: string; size?: number }) {
 // Task Unfurl Components (Feature 6)
 // ---------------------------------------------------------------------------
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  TODO: { label: 'To Do', color: 'var(--text-tertiary)', bg: 'var(--surface-hover)' },
-  IN_PROGRESS: { label: 'In Progress', color: 'var(--accent-brand)', bg: 'var(--accent-ghost)' },
-  IN_REVIEW: { label: 'In Review', color: 'var(--warning)', bg: 'rgba(245, 158, 11, 0.12)' },
-  DONE: { label: 'Done', color: 'var(--success)', bg: 'rgba(34, 197, 94, 0.12)' },
-  CANCELLED: { label: 'Cancelled', color: 'var(--text-disabled)', bg: 'var(--surface-active)' },
+const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  TODO:        { label: 'To Do',       color: 'var(--text-tertiary)' },
+  IN_PROGRESS: { label: 'In Progress', color: 'var(--accent-brand)' },
+  IN_REVIEW:   { label: 'In Review',   color: '#6366f1' },
+  DONE:        { label: 'Done',        color: 'var(--success)' },
+  CANCELLED:   { label: 'Cancelled',   color: 'var(--text-disabled)' },
 }
 
-const PRIORITY_LABELS: Record<string, string> = {
-  LOW: '⚪ Low',
-  MEDIUM: '🟡 Medium',
-  HIGH: '🟠 High',
-  URGENT: '🔴 Urgent',
+const PRIORITY_META: Record<string, { label: string; color: string; icon: React.ElementType }> = {
+  LOW:    { label: 'Low',    color: 'var(--text-tertiary)', icon: Flag },
+  MEDIUM: { label: 'Medium', color: '#3b82f6',              icon: Minus },
+  HIGH:   { label: 'High',   color: 'var(--priority-high)', icon: ArrowUp },
+  URGENT: { label: 'Urgent', color: 'var(--error)',         icon: AlertCircle },
 }
 
 interface TaskUnfurlCardProps {
@@ -200,7 +205,7 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
             <span className="msg-task-badge-code" style={{ opacity: 0.7 }}>
               {code.toUpperCase()}
             </span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-disabled)' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
               Task not found in this workspace
             </span>
           </div>
@@ -210,8 +215,9 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
   }
 
   const statusInfo = STATUS_CONFIG[resolvedTask.status] || STATUS_CONFIG.TODO
-  const priorityText = PRIORITY_LABELS[resolvedTask.priority] || resolvedTask.priority
-  const assigneeText = resolvedTask.assignee?.displayName ? `👤 ${resolvedTask.assignee.displayName}` : '👤 Unassigned'
+  const priorityInfo = PRIORITY_META[resolvedTask.priority] || PRIORITY_META.MEDIUM
+  const PriorityIcon = priorityInfo.icon
+  const assigneeName = resolvedTask.assignee?.displayName || 'Unassigned'
   const resolvedProject =
     resolvedProjects.find((p) => p.id === resolvedTask.projectId) ??
     projects.find((p) => p.id === resolvedTask.projectId) ??
@@ -253,30 +259,17 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
           </span>
         </div>
         <div className="task-unfurl-card-meta">
-          <span
-            className="task-unfurl-status-pill"
-            style={{ color: statusInfo.color, background: statusInfo.bg }}
-          >
-            ● {statusInfo.label}
+          <span className="task-unfurl-meta-chip">
+            <span className="task-unfurl-meta-dot" style={{ background: statusInfo.color }} />
+            <span>{statusInfo.label}</span>
           </span>
-          <span
-            style={{
-              fontSize: '0.6875rem',
-              color: 'var(--text-secondary)',
-              background: 'var(--surface-hover)',
-              padding: '0.0625rem 0.375rem',
-              borderRadius: '0.25rem',
-            }}
-          >
-            {priorityText}
+          <span className="task-unfurl-meta-chip">
+            <PriorityIcon size={11} strokeWidth={2.25} style={{ color: priorityInfo.color, flexShrink: 0 }} />
+            <span>{priorityInfo.label}</span>
           </span>
-          <span
-            style={{
-              fontSize: '0.6875rem',
-              color: 'var(--text-tertiary)',
-            }}
-          >
-            {assigneeText}
+          <span className="task-unfurl-meta-chip">
+            <User size={11} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+            <span>{assigneeName}</span>
           </span>
         </div>
       </div>
@@ -428,7 +421,7 @@ function MessageBubble({
     return (
       <div className="chat-message deleted">
         <div style={{ width: 28, flexShrink: 0 }} />
-        <span style={{ fontSize: '0.8125rem', color: 'var(--text-disabled)', fontStyle: 'italic' }}>
+        <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
           [This message was deleted]
         </span>
       </div>
@@ -463,7 +456,7 @@ function MessageBubble({
           <div className="chat-message-header">
             <span className="chat-message-author">{msg.author.displayName}</span>
             <span className="chat-message-time">{formatTime(msg.createdAt)}</span>
-            {msg.isEdited && <span style={{ fontSize: '0.625rem', color: 'var(--text-disabled)' }}>(edited)</span>}
+            {msg.isEdited && <span style={{ fontSize: '0.625rem', color: 'var(--text-secondary)' }}>(edited)</span>}
           </div>
         )}
 
@@ -975,12 +968,55 @@ function MsgToTaskModal({ message, onClose, onCreated }: MsgToTaskModalProps) {
 // Message Input
 // ---------------------------------------------------------------------------
 
-function MessageInput({ channelId, channelName }: { channelId: string; channelName: string }) {
+function MessageInput({
+  channelId,
+  channelName,
+  channelType,
+  matchedProject,
+}: {
+  channelId: string
+  channelName: string
+  channelType: Channel['type']
+  matchedProject: Project | null
+}) {
   const sendMessage = useChatStore((s) => s.sendMessage)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
+  const [isFocused, setIsFocused] = useState(false)
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
+  const [attachNotice, setAttachNotice] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/i.test(
+    (navigator as any).userAgentData?.platform ?? navigator.platform ?? navigator.userAgent
+  )
+
+  const cleanChannelName = channelName.replace(/^#+/, '')
+  const examplePrefix = matchedProject
+    ? (matchedProject.key?.trim().toUpperCase() || deriveProjectPrefix(matchedProject.name))
+    : 'MOB'
+  const exampleCode = `${examplePrefix}-1`
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const nextHeight = Math.min(el.scrollHeight, 160)
+    el.style.height = `${nextHeight}px`
+    el.style.overflowY = el.scrollHeight > 160 ? 'auto' : 'hidden'
+  }, [text])
+
+  useEffect(() => {
+    setEmojiPickerOpen(false)
+    setAttachNotice(false)
+  }, [channelId])
+
+  useEffect(() => {
+    if (!attachNotice) return
+    const timer = setTimeout(() => setAttachNotice(false), 2600)
+    return () => clearTimeout(timer)
+  }, [attachNotice])
 
   const handleTyping = () => {
     messagesApi.typingStart(channelId)
@@ -988,10 +1024,31 @@ function MessageInput({ channelId, channelName }: { channelId: string; channelNa
     typingTimeout.current = setTimeout(() => messagesApi.typingStop(channelId), 2000)
   }
 
+  const insertAtCursor = (snippet: string) => {
+    const el = textareaRef.current
+    const start = el?.selectionStart ?? text.length
+    const end = el?.selectionEnd ?? text.length
+    const needsLeadingSpace =
+      start > 0 && (snippet.startsWith('@') || snippet.startsWith('#')) && !/\s/.test(text[start - 1] ?? '')
+    const insertion = needsLeadingSpace ? ` ${snippet}` : snippet
+    const nextText = text.slice(0, start) + insertion + text.slice(end)
+    setText(nextText)
+    handleTyping()
+    requestAnimationFrame(() => {
+      const target = textareaRef.current
+      if (!target) return
+      target.focus()
+      const pos = start + insertion.length
+      target.setSelectionRange(pos, pos)
+    })
+  }
+
   const submit = async () => {
     const content = text.trim()
     if (!content || sending) return
     setSending(true)
+    setEmojiPickerOpen(false)
+    setAttachNotice(false)
     setText('')
     try {
       await sendMessage(channelId, content)
@@ -1001,8 +1058,17 @@ function MessageInput({ channelId, channelName }: { channelId: string; channelNa
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && emojiPickerOpen) {
+      e.preventDefault()
+      setEmojiPickerOpen(false)
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
   }
+
+  const placeholder = channelType === 'DIRECT'
+    ? `Message ${cleanChannelName}`
+    : `Message #${cleanChannelName}`
 
   return (
     <div className="chat-input-wrapper">
@@ -1010,26 +1076,111 @@ function MessageInput({ channelId, channelName }: { channelId: string; channelNa
         <textarea
           ref={textareaRef}
           className="chat-input"
-          placeholder={`Message #${channelName}`}
+          placeholder={placeholder}
           value={text}
-          onChange={e => { setText(e.target.value); handleTyping() }}
+          onChange={e => { setText(e.target.value); setAttachNotice(false); handleTyping() }}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => { setIsFocused(false); setEmojiPickerOpen(false) }}
           onKeyDown={onKeyDown}
           rows={1}
         />
-        <button
-          className="chat-send-btn"
-          onClick={submit}
-          disabled={!text.trim() || sending}
-          title="Send (Enter)"
-        >
-          {sending
-            ? <Loader2 size={15} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
-            : <Send size={15} strokeWidth={2} />}
-        </button>
+        <div className="chat-composer-footer">
+          <div className="chat-composer-actions">
+            <button
+              type="button"
+              className="chat-composer-action-btn"
+              title="File attachments coming soon"
+              aria-label="Attach file"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setAttachNotice(true)
+                textareaRef.current?.focus()
+              }}
+            >
+              <Paperclip size={14} strokeWidth={1.75} />
+            </button>
+
+            <div className="chat-composer-action-wrap">
+              <button
+                type="button"
+                className={`chat-composer-action-btn${emojiPickerOpen ? ' active' : ''}`}
+                title="Insert emoji"
+                aria-label="Insert emoji"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setAttachNotice(false)
+                  setEmojiPickerOpen((o) => !o)
+                  textareaRef.current?.focus()
+                }}
+              >
+                <Smile size={14} strokeWidth={1.75} />
+              </button>
+              {emojiPickerOpen && (
+                <div className="chat-emoji-picker" onMouseDown={(e) => e.preventDefault()}>
+                  {QUICK_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      className="chat-emoji-btn"
+                      onClick={() => {
+                        insertAtCursor(em)
+                        setEmojiPickerOpen(false)
+                      }}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="chat-composer-action-btn"
+              title="Mention a teammate"
+              aria-label="Mention a teammate"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertAtCursor('@')}
+            >
+              <AtSign size={14} strokeWidth={1.75} />
+            </button>
+
+            <button
+              type="button"
+              className="chat-composer-action-btn"
+              title={`Reference a task (#${exampleCode})`}
+              aria-label={`Reference a task (#${exampleCode})`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertAtCursor(`#${examplePrefix}-`)}
+            >
+              <CheckSquare size={14} strokeWidth={1.75} />
+            </button>
+
+            {attachNotice && (
+              <span className="chat-composer-inline-note">File attachments coming soon</span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="chat-send-btn"
+            onClick={submit}
+            disabled={!text.trim() || sending}
+            title={`Send (${isMac ? 'Return' : 'Enter'})`}
+            aria-label="Send message"
+          >
+            {sending
+              ? <Loader2 size={14} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
+              : <Send size={14} strokeWidth={2} />}
+          </button>
+        </div>
       </div>
-      <div className="chat-input-hint">
-        <span><strong>Return</strong> to send · <strong>Shift + Return</strong> for new line</span>
-        <span>Type <strong>#MOB-1</strong> to reference tasks</span>
+      <div className={`chat-input-hint${isFocused ? ' visible' : ''}`}>
+        <span>
+          <strong>{isMac ? 'Return' : 'Enter'}</strong> to send ·{' '}
+          <strong>{isMac ? 'Shift + Return' : 'Shift + Enter'}</strong> new line ·{' '}
+          Type <strong>#{exampleCode}</strong> to link a task
+        </span>
       </div>
     </div>
   )
@@ -1050,14 +1201,17 @@ function isContinuation(prev: ChatMessage | undefined, curr: ChatMessage): boole
 }
 
 function MessageThread({
-  channelId,
+  channel,
+  channelName,
   onCreateTask,
   linkedTasksByMsgId,
 }: {
-  channelId: string
+  channel: Channel
+  channelName: string
   onCreateTask: (msg: ChatMessage) => void
   linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
 }) {
+  const channelId = channel.id
   const msgs = useChatStore((s) => s.messagesByChannel[channelId] ?? EMPTY_MSGS)
   const messagesLoading = useChatStore((s) => s.messagesLoading)
   const editMessage = useChatStore((s) => s.editMessage)
@@ -1090,66 +1244,90 @@ function MessageThread({
 
   if (messagesLoading && msgs.length === 0) return (
     <div className="chat-thread-empty">
-      <Loader2 size={20} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-tertiary)' }} />
+      <Loader2 size={20} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-secondary)' }} />
     </div>
   )
 
-  if (msgs.length === 0) return (
-    <div className="chat-thread-empty">
-      <MessageSquare size={28} strokeWidth={1.25} style={{ color: 'var(--text-disabled)', marginBottom: '0.5rem' }} />
-      <p style={{ fontSize: '0.875rem', color: 'var(--text-tertiary)', margin: 0 }}>
-        No messages yet. Start the conversation!
-      </p>
-    </div>
-  )
+  const isDM = channel.type === 'DIRECT'
+  const cleanName = channelName.replace(/^#+/, '')
+  const memberCountLabel = `${channel.members.length} ${channel.members.length === 1 ? 'member' : 'members'}`
 
   return (
     <div className="chat-thread">
-      {grouped.map(group => (
-        <div key={group.date}>
-          <div className="chat-date-divider"><span>{group.date}</span></div>
-          {group.messages.map((msg, idx) => {
-            const prevMsg = idx > 0 ? group.messages[idx - 1] : undefined
-            const continued = isContinuation(prevMsg, msg)
+      <div className="chat-thread-inner">
+        <div className="chat-channel-intro">
+          <div className="chat-channel-intro-icon">
+            {isDM ? (
+              <AtSign size={18} strokeWidth={1.75} />
+            ) : (
+              <ChannelIcon type={channel.type} size={18} />
+            )}
+          </div>
+          <div className="chat-channel-intro-title">
+            {isDM ? cleanName : `#${cleanName}`}
+          </div>
+          <p className="chat-channel-intro-desc">
+            {isDM
+              ? `This is the beginning of your direct message history with ${cleanName}.`
+              : `This is the beginning of #${cleanName}.`}
+          </p>
+          <div className="chat-channel-intro-meta">
+            {!isDM && channel.description ? `${channel.description} · ` : ''}
+            {memberCountLabel}
+          </div>
+          {msgs.length === 0 && (
+            <p className="chat-thread-empty-note">
+              No messages yet — send a note below to kick things off.
+            </p>
+          )}
+        </div>
 
-            return editingId === msg.id ? (
-              <div key={msg.id} className="chat-message">
-                <Avatar name={msg.author.displayName} size={28} />
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <textarea
-                    className="chat-edit-input"
-                    value={editText}
-                    onChange={e => setEditText(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(msg.id) }
-                      if (e.key === 'Escape') cancelEdit()
-                    }}
-                    autoFocus
-                    rows={2}
-                  />
-                  <div style={{ display: 'flex', gap: '0.375rem' }}>
-                    <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
-                    <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(msg.id)}>Save</button>
+        {grouped.map(group => (
+          <div key={group.date}>
+            <div className="chat-date-divider"><span>{group.date}</span></div>
+            {group.messages.map((msg, idx) => {
+              const prevMsg = idx > 0 ? group.messages[idx - 1] : undefined
+              const continued = isContinuation(prevMsg, msg)
+
+              return editingId === msg.id ? (
+                <div key={msg.id} className="chat-message">
+                  <Avatar name={msg.author.displayName} size={28} />
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <textarea
+                      className="chat-edit-input"
+                      value={editText}
+                      onChange={e => setEditText(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(msg.id) }
+                        if (e.key === 'Escape') cancelEdit()
+                      }}
+                      autoFocus
+                      rows={2}
+                    />
+                    <div style={{ display: 'flex', gap: '0.375rem' }}>
+                      <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
+                      <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(msg.id)}>Save</button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <MessageBubble
-                key={msg.id}
-                msg={msg}
-                isMine={msg.authorId === user?.id}
-                isContinued={continued}
-                onEdit={startEdit}
-                onDelete={(id) => deleteMessage(id, channelId)}
-                onReact={(id, emoji) => toggleReaction(id, channelId, emoji)}
-                onCreateTask={onCreateTask}
-                linkedTask={linkedTasksByMsgId[msg.id]}
-              />
-            )
-          })}
-        </div>
-      ))}
-      <div ref={bottomRef} style={{ height: 1 }} />
+              ) : (
+                <MessageBubble
+                  key={msg.id}
+                  msg={msg}
+                  isMine={msg.authorId === user?.id}
+                  isContinued={continued}
+                  onEdit={startEdit}
+                  onDelete={(id) => deleteMessage(id, channelId)}
+                  onReact={(id, emoji) => toggleReaction(id, channelId, emoji)}
+                  onCreateTask={onCreateTask}
+                  linkedTask={linkedTasksByMsgId[msg.id]}
+                />
+              )
+            })}
+          </div>
+        ))}
+        <div ref={bottomRef} style={{ height: 1 }} />
+      </div>
     </div>
   )
 }
@@ -1291,50 +1469,45 @@ export function ChatPage() {
         <div className="chat-main">
           {/* Header */}
           <div className="chat-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ color: 'var(--text-tertiary)' }}>
+            <div className="chat-header-left">
+              <span className="chat-header-icon">
                 <ChannelIcon type={activeChannel.type} size={15} />
               </span>
               <span className="chat-header-name">
-                {activeChannel.type !== 'DIRECT'
-                  ? (activeChannelName.startsWith('#') ? activeChannelName : `#${activeChannelName}`)
-                  : activeChannelName}
+                {activeChannelName.replace(/^#+/, '')}
               </span>
-              {activeChannel.description && (
+              {activeChannel.type !== 'DIRECT' && (
                 <>
-                  <span style={{ color: 'var(--border-strong)', fontSize: '0.75rem' }}>·</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                    {activeChannel.description}
+                  <span className="chat-header-sep" aria-hidden="true">·</span>
+                  <span
+                    className={`chat-header-topic${activeChannel.description ? '' : ' empty'}`}
+                    title={activeChannel.description || 'No topic set'}
+                  >
+                    {activeChannel.description || 'No topic set'}
                   </span>
                 </>
               )}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                <Users size={12} strokeWidth={1.75} /> {activeChannel.members.length}
+            <div className="chat-header-actions">
+              <span
+                className="chat-header-members"
+                title={activeChannel.members.map((m) => m.user?.displayName).filter(Boolean).join(', ') || undefined}
+              >
+                <Users size={13} strokeWidth={1.75} />
+                <span>
+                  {activeChannel.members.length} {activeChannel.members.length === 1 ? 'member' : 'members'}
+                </span>
               </span>
-              {/* View Tasks cross-link — only for non-DM channels */}
+              {/* Open Project Tasks cross-link — only for non-DM channels */}
               {activeChannel.type !== 'DIRECT' && (
                 <button
+                  type="button"
+                  className="chat-header-tasks-btn"
                   onClick={handleViewTasks}
-                  title={matchedProject ? `View tasks for ${matchedProject.name}` : 'View Tasks'}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '0.3125rem',
-                    padding: '0.25rem 0.5625rem',
-                    fontSize: '0.75rem', fontWeight: 500,
-                    color: 'var(--text-secondary)',
-                    background: 'var(--surface-card)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-sm, 6px)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    transition: 'color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard)',
-                  }}
-                  onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--accent-brand)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--accent-brand)' }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-secondary)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-subtle)' }}
+                  title={matchedProject ? `Open tasks for ${matchedProject.name}` : 'Open Tasks'}
                 >
-                  <CheckSquare size={12} strokeWidth={1.75} />
-                  <span>{matchedProject ? `${matchedProject.name} Tasks` : 'View Tasks'}</span>
+                  <CheckSquare size={13} strokeWidth={1.75} />
+                  <span>{matchedProject ? `Open ${matchedProject.key ?? matchedProject.name} Tasks` : 'Open Tasks'}</span>
                 </button>
               )}
             </div>
@@ -1342,7 +1515,8 @@ export function ChatPage() {
 
           {/* Messages */}
           <MessageThread
-            channelId={activeChannel.id}
+            channel={activeChannel}
+            channelName={activeChannelName}
             onCreateTask={(m) => setMsgToTaskSource(m)}
             linkedTasksByMsgId={linkedTasksByMsgId}
           />
@@ -1351,7 +1525,7 @@ export function ChatPage() {
           {typingList.length > 0 && (
             <div className="chat-typing">
               <span className="chat-typing-dots"><span/><span/><span/></span>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                 {typingList.length === 1
                   ? `${typingList[0]} is typing…`
                   : `${typingList.join(', ')} are typing…`}
@@ -1360,7 +1534,12 @@ export function ChatPage() {
           )}
 
           {/* Input */}
-          <MessageInput channelId={activeChannel.id} channelName={activeChannelName} />
+          <MessageInput
+            channelId={activeChannel.id}
+            channelName={activeChannelName}
+            channelType={activeChannel.type}
+            matchedProject={matchedProject}
+          />
         </div>
       ) : (
         <div className="chat-main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '0.75rem' }}>
