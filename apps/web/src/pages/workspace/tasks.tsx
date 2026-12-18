@@ -35,11 +35,11 @@ const SORT_OPTIONS: { key: SortOption; label: string }[] = [
 const PRIORITY_ORDER: TaskPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW']
 const STATUS_ORDER: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']
 
-const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; bg: string; icon: React.ElementType }> = {
-  URGENT: { label: 'Urgent', color: 'var(--error)',           bg: 'rgba(239, 68, 68, 0.12)',  icon: AlertCircle },
-  HIGH:   { label: 'High',   color: 'var(--priority-high)',   bg: 'rgba(249, 115, 22, 0.12)', icon: ArrowUp },
-  MEDIUM: { label: 'Medium', color: 'var(--priority-medium)', bg: 'rgba(59, 130, 246, 0.12)', icon: Minus },
-  LOW:    { label: 'Low',    color: 'var(--priority-low)',    bg: 'var(--surface-hover)',      icon: Flag },
+const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; icon: React.ElementType }> = {
+  URGENT: { label: 'Urgent', color: 'var(--error)',           icon: AlertCircle },
+  HIGH:   { label: 'High',   color: 'var(--priority-high)',   icon: ArrowUp },
+  MEDIUM: { label: 'Medium', color: 'var(--priority-medium)', icon: Minus },
+  LOW:    { label: 'Low',    color: 'var(--priority-low)',    icon: Flag },
 }
 
 const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: React.ElementType }> = {
@@ -75,10 +75,10 @@ function PriorityBadge({ priority }: { priority: TaskPriority }) {
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: '0.1875rem',
       fontSize: '11.5px', fontWeight: 600, letterSpacing: '0.01em',
-      padding: '0.125rem 0.3125rem', borderRadius: '0.25rem',
-      background: cfg.bg, color: cfg.color,
+      padding: 0, background: 'transparent', color: cfg.color,
+      opacity: 0.9,
     }}>
-      <Icon size={8} strokeWidth={2.5} />
+      <Icon size={10} strokeWidth={2.5} />
       {cfg.label}
     </span>
   )
@@ -97,7 +97,7 @@ function DueDateBadge({ dueDate, done }: { dueDate: string; done: boolean }) {
     ? 'var(--priority-high)'
     : 'var(--text-tertiary)'
   return (
-    <span style={{ fontSize: '12px', fontWeight: 500, color }}>
+    <span style={{ fontSize: '12px', fontWeight: 500, color, opacity: overdue ? 0.85 : 1 }}>
       {d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
     </span>
   )
@@ -222,16 +222,9 @@ function TaskCard({
           {visibleTags.map((tag) => {
             const color = getTagColor(tag)
             return (
-              <span
-                key={tag}
-                className="task-tag-badge"
-                style={{
-                  backgroundColor: color.bg,
-                  color: color.text,
-                  borderColor: color.border,
-                }}
-              >
-                {tag}
+              <span key={tag} className="task-tag-badge">
+                <span className="task-tag-dot" style={{ backgroundColor: color.text }} />
+                <span>{tag}</span>
               </span>
             )
           })}
@@ -270,10 +263,8 @@ function TaskCard({
             {comments.length}
           </span>
         )}
-        {task.assignee ? (
+        {task.assignee && (
           <UserAvatar initials={assigneeInitials} name={task.assignee.displayName} size={18} />
-        ) : (
-          <div className="task-card-unassigned-avatar" title="Unassigned" />
         )}
         {task.dueDate && <DueDateBadge dueDate={task.dueDate} done={done} />}
       </div>
