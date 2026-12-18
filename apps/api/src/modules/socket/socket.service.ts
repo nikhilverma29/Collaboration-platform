@@ -2,6 +2,7 @@ import { Server as HttpServer } from "http";
 import { Server } from "socket.io";
 import { SocketGateway } from "./socket.gateway";
 import { SocketEvent, SocketEventEnvelope } from "@syncra/validators";
+import { corsOriginHandler } from "../../lib/cors";
 
 /**
  * Global singleton for managing the WebSocket instance.
@@ -22,10 +23,9 @@ export class SocketService {
 
     // Default in-memory adapter is used for Phase 1-8 development.
     // CORS must be configured to allow credentials so HttpOnly cookies pass the handshake.
-    const allowedOrigin = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "http://localhost:5173";
     this.io = new Server(server, {
       cors: {
-        origin: allowedOrigin.split(",").map((s) => s.trim().replace(/\/$/, "")),
+        origin: corsOriginHandler,
         credentials: true,
       },
     });

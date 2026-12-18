@@ -21,6 +21,7 @@ import aiRoutes from "./modules/ai/ai.routes";
 import userRoutes from "./modules/user/user.routes";
 import notificationRoutes from "./modules/notification/notification.routes";
 import { SocketService } from "./modules/socket/socket.service";
+import { corsOriginHandler } from "./lib/cors";
 
 // ---------------------------------------------------------------------------
 // App bootstrap
@@ -59,25 +60,9 @@ const httpServer = createServer(app);
 
 app.use(helmet());
 
-const rawClientUrl = process.env["CLIENT_URL"] || process.env["CORS_ORIGIN"] || "http://localhost:5173";
-const allowedOrigins = rawClientUrl.split(",").map((s) => s.trim().replace(/\/$/, ""));
-
 app.use(
   cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or server-to-server)
-      if (!origin) return callback(null, true);
-      const cleanOrigin = origin.replace(/\/$/, "");
-      if (
-        allowedOrigins.includes(cleanOrigin) ||
-        cleanOrigin.endsWith(".vercel.app") ||
-        process.env["NODE_ENV"] !== "production"
-      ) {
-        callback(null, true);
-      } else {
-        callback(null, true);
-      }
-    },
+    origin: corsOriginHandler,
     credentials: true,
   })
 );
