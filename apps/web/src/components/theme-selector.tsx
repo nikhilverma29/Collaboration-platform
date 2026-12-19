@@ -38,37 +38,18 @@ export function ThemeSelector({ compact = false, onSelect }: ThemeSelectorProps)
       <div
         role="group"
         aria-label="Theme preference"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 0,
-          borderRadius: '0.375rem',
-          background: 'var(--surface-1)',
-          border: '1px solid var(--border-subtle)',
-          padding: '0.125rem',
-        }}
+        className="theme-selector-group compact"
       >
         {OPTIONS.map(({ value, icon: Icon, label }) => {
           const isActive = theme === value
           return (
             <button
               key={value}
+              type="button"
               onClick={() => handleSelect(value)}
               title={label}
               aria-pressed={isActive}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '1.625rem',
-                height: '1.625rem',
-                borderRadius: '0.25rem',
-                border: 'none',
-                cursor: 'pointer',
-                color: isActive ? 'var(--accent-brand)' : 'var(--text-tertiary)',
-                background: isActive ? 'var(--accent-ghost)' : 'transparent',
-                transition: 'background 0.15s, color 0.15s',
-              }}
+              className={`theme-selector-btn compact${isActive ? ' active' : ''}`}
             >
               <Icon size={13} strokeWidth={isActive ? 2 : 1.5} />
             </button>
@@ -83,39 +64,18 @@ export function ThemeSelector({ compact = false, onSelect }: ThemeSelectorProps)
     <div
       role="group"
       aria-label="Theme preference"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 0,
-        borderRadius: '0.5rem',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-subtle)',
-        padding: '0.1875rem',
-      }}
+      className="theme-selector-group"
     >
       {OPTIONS.map(({ value, icon: Icon, label }) => {
         const isActive = theme === value
         return (
           <button
             key={value}
+            type="button"
             onClick={() => handleSelect(value)}
             title={label}
             aria-pressed={isActive}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.3125rem',
-              padding: '0.3125rem 0.625rem',
-              borderRadius: '0.3125rem',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: isActive ? 600 : 400,
-              color: isActive ? 'var(--accent-brand)' : 'var(--text-secondary)',
-              background: isActive ? 'var(--accent-ghost)' : 'transparent',
-              transition: 'background 0.15s, color 0.15s',
-              whiteSpace: 'nowrap',
-            }}
+            className={`theme-selector-btn${isActive ? ' active' : ''}`}
           >
             <Icon size={13} strokeWidth={isActive ? 2 : 1.5} />
             {label}

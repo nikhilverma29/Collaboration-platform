@@ -7,6 +7,7 @@ import {
   Loader2,
   AlertCircle,
   ArrowUp,
+  CheckCircle2,
   Hash,
   LayoutGrid,
   MessageSquare,
@@ -262,22 +263,6 @@ export default function LoginPage() {
 
   return (
     <div className="auth-shell">
-      {/* Subtle background glow */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          top: '-20%',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '40rem',
-          height: '30rem',
-          background: 'radial-gradient(ellipse at center, var(--accent-ghost) 0%, transparent 70%)',
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      />
-
       {/* Corner theme toggle */}
       <div className="auth-theme-toggle">
         <ThemeSelector />
@@ -302,39 +287,86 @@ export default function LoginPage() {
 
           <div className="auth-preview" aria-hidden="true">
             <div className="auth-preview-board">
-              <div className="auth-preview-col-head">
-                <span className="auth-preview-status-dot" />
-                <span>In Progress</span>
-                <span className="auth-preview-count">1</span>
-              </div>
-              <div className="auth-preview-task">
-                <div className="auth-preview-task-top">
-                  <span className="auth-preview-code">CPR-1</span>
-                  <span className="auth-preview-priority">
-                    <ArrowUp size={11} strokeWidth={2.25} />
-                    High
-                  </span>
+              {/* Column 1: To Do */}
+              <div className="auth-preview-col">
+                <div className="auth-preview-col-head">
+                  <span className="auth-preview-status-dot todo" />
+                  <span>To Do</span>
+                  <span className="auth-preview-count">2</span>
                 </div>
-                <div className="auth-preview-task-title">Add billing page empty states</div>
-                <div className="auth-preview-task-foot">
+                <div className="auth-preview-task">
+                  <div className="auth-preview-task-top">
+                    <span className="auth-preview-code">CPR-4</span>
+                  </div>
+                  <div className="auth-preview-task-title muted">Confirm CSV export</div>
+                </div>
+                <div className="auth-preview-task">
+                  <div className="auth-preview-task-top">
+                    <span className="auth-preview-code">MOB-2</span>
+                  </div>
+                  <div className="auth-preview-task-title">Biometric login</div>
                   <div className="auth-preview-tags">
-                    <span className="auth-preview-tag design">Design</span>
                     <span className="auth-preview-tag frontend">Frontend</span>
                   </div>
-                  <div className="auth-preview-avatars">
-                    <span
-                      className="auth-preview-avatar"
-                      style={{ background: getAvatarColor('Nikhil') }}
-                    >
-                      {getInitials('Nikhil')}
-                    </span>
-                    <span
-                      className="auth-preview-avatar"
-                      style={{ background: getAvatarColor('User') }}
-                    >
-                      {getInitials('User')}
+                </div>
+              </div>
+
+              {/* Column 2: In Progress */}
+              <div className="auth-preview-col">
+                <div className="auth-preview-col-head">
+                  <span className="auth-preview-status-dot in-progress" />
+                  <span>In Progress</span>
+                  <span className="auth-preview-count">1</span>
+                </div>
+                <div className="auth-preview-task active">
+                  <div className="auth-preview-task-top">
+                    <span className="auth-preview-code">CPR-1</span>
+                    <span className="auth-preview-priority">
+                      <ArrowUp size={10} strokeWidth={2.3} />
+                      High
                     </span>
                   </div>
+                  <div className="auth-preview-task-title">Add billing page empty states</div>
+                  <div className="auth-preview-task-foot">
+                    <div className="auth-preview-tags">
+                      <span className="auth-preview-tag design">Design</span>
+                      <span className="auth-preview-tag frontend">Frontend</span>
+                    </div>
+                    <div className="auth-preview-avatars">
+                      <span
+                        className="auth-preview-avatar"
+                        style={{ background: getAvatarColor('Nikhil') }}
+                      >
+                        {getInitials('Nikhil')}
+                      </span>
+                      <span
+                        className="auth-preview-avatar"
+                        style={{ background: getAvatarColor('User') }}
+                      >
+                        {getInitials('User')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Column 3: Done */}
+              <div className="auth-preview-col auth-preview-col--done">
+                <div className="auth-preview-col-head">
+                  <span className="auth-preview-status-dot done" />
+                  <span>Done</span>
+                  <span className="auth-preview-count">1</span>
+                </div>
+                <div className="auth-preview-task done">
+                  <div className="auth-preview-task-top">
+                    <span className="auth-preview-code">IDI-1</span>
+                    <CheckCircle2
+                      size={11}
+                      strokeWidth={2.2}
+                      style={{ color: 'var(--success)', flexShrink: 0 }}
+                    />
+                  </div>
+                  <div className="auth-preview-task-title done">Migrate CI to Actions</div>
                 </div>
               </div>
             </div>
