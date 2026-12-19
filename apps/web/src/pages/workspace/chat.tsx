@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Hash, Lock, Plus, Send, Smile,
   Edit3, Trash2, X, Loader2, MessageSquare,
   Users, CheckSquare, Paperclip, AtSign, User,
-  AlertCircle, ArrowUp, Minus, Flag,
+  AlertCircle, ArrowUp, Minus, Flag, ArrowDown,
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -394,27 +394,45 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
 // Message bubble
 // ---------------------------------------------------------------------------
 
+function shouldOpenPickerDown(triggerEl: HTMLElement | null): boolean {
+  if (!triggerEl) return false
+  const rect = triggerEl.getBoundingClientRect()
+  const scrollParent = triggerEl.closest('.chat-thread, .chat-thread-panel-body')
+  if (scrollParent) {
+    const parentRect = scrollParent.getBoundingClientRect()
+    return rect.top - parentRect.top < 170
+  }
+  return rect.top < 190
+}
+
 function MessageBubble({
   msg,
   isMine,
   isContinued,
+  inThread = false,
   onEdit,
   onDelete,
   onReact,
   onCreateTask,
+  onOpenThread,
   linkedTask,
 }: {
   msg: ChatMessage
   isMine: boolean
   isContinued?: boolean
+  inThread?: boolean
   onEdit: (id: string, content: string) => void
   onDelete: (id: string) => void
   onReact: (id: string, emoji: string) => void
   onCreateTask: (msg: ChatMessage) => void
+  onOpenThread?: (parentId: string) => void
   linkedTask?: { id: string; title: string; code: string }
 }) {
+  const currentUserId = useAuthStore((s) => s.user?.id)
   const [hovered, setHovered] = useState(false)
-  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [toolbarEmojiOpen, setToolbarEmojiOpen] = useState(false)
+  const [inlineEmojiOpen, setInlineEmojiOpen] = useState(false)
+  const [pickerDown, setPickerDown] = useState(false)
   const navigate = useNavigate()
 
   if (msg.isDeleted) {
@@ -428,18 +446,33 @@ function MessageBubble({
     )
   }
 
-  // Group reactions by emoji
-  const reactionMap: Record<string, { emoji: string; count: number; mine: boolean }> = {}
+  // Group reactions by emoji with ownership and reactor display names
+  const reactionMap: Record<string, { emoji: string; count: number; mine: boolean; users: string[] }> = {}
   for (const r of msg.reactions) {
-    if (!reactionMap[r.emoji]) reactionMap[r.emoji] = { emoji: r.emoji, count: 0, mine: false }
+    if (!reactionMap[r.emoji]) {
+      reactionMap[r.emoji] = { emoji: r.emoji, count: 0, mine: false, users: [] }
+    }
     reactionMap[r.emoji].count++
+    if (r.user?.id && currentUserId && r.user.id === currentUserId) {
+      reactionMap[r.emoji].mine = true
+    }
+    const reactorName = r.user?.displayName
+    if (reactorName && !reactionMap[r.emoji].users.includes(reactorName)) {
+      reactionMap[r.emoji].users.push(reactorName)
+    }
   }
+  const reactionList = Object.values(reactionMap)
+  const replyCount = msg._count?.replies ?? 0
 
   return (
     <div
       className={`chat-message${hovered ? ' hovered' : ''}${isContinued ? ' continued' : ''}`}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setEmojiOpen(false) }}
+      onMouseLeave={() => {
+        setHovered(false)
+        setToolbarEmojiOpen(false)
+        setInlineEmojiOpen(false)
+      }}
     >
       {/* Avatar or Gutter */}
       {isContinued ? (
@@ -482,43 +515,129 @@ function MessageBubble({
         )}
 
         {/* Reactions */}
-        {Object.values(reactionMap).length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
-            {Object.values(reactionMap).map(r => (
+        {reactionList.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem', marginTop: '0.3125rem' }}>
+            {reactionList.map((r) => (
               <button
                 key={r.emoji}
+                type="button"
                 className={`chat-reaction${r.mine ? ' mine' : ''}`}
+                title={r.users.length > 0 ? `${r.emoji} ${r.users.join(', ')}` : r.emoji}
                 onClick={() => onReact(msg.id, r.emoji)}
               >
-                {r.emoji} {r.count}
+                <span>{r.emoji}</span>
+                <span>{r.count}</span>
               </button>
             ))}
+
+            <div className="chat-reaction-add-wrap">
+              <button
+                type="button"
+                className={`chat-reaction-add${inlineEmojiOpen ? ' active' : ''}`}
+                title="Add reaction"
+                aria-label="Add reaction"
+                onClick={(e) => {
+                  const openDown = shouldOpenPickerDown(e.currentTarget)
+                  setPickerDown(openDown)
+                  setToolbarEmojiOpen(false)
+                  setInlineEmojiOpen((o) => !o)
+                }}
+              >
+                <Plus size={12} strokeWidth={2.25} />
+              </button>
+              {inlineEmojiOpen && (
+                <div className={`chat-emoji-picker${pickerDown ? ' open-down' : ''}`}>
+                  {QUICK_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      className="chat-emoji-btn"
+                      onClick={() => {
+                        onReact(msg.id, em)
+                        setInlineEmojiOpen(false)
+                      }}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
+        )}
+
+        {/* Persistent Thread Reply Trigger */}
+        {!inThread && replyCount > 0 && onOpenThread && (
+          <button
+            type="button"
+            className="chat-thread-trigger"
+            onClick={() => onOpenThread(msg.id)}
+            title="Open thread"
+          >
+            <MessageSquare size={12} strokeWidth={1.75} />
+            <span>
+              {replyCount} {replyCount === 1 ? 'reply' : 'replies'}
+            </span>
+            <span className="chat-thread-trigger-sep" aria-hidden="true">·</span>
+            <span className="chat-thread-trigger-cta">View thread ›</span>
+          </button>
         )}
       </div>
 
       {/* Action toolbar (on hover) */}
       {hovered && (
         <div className="chat-message-actions">
-          {/* Create Task button (always visible) */}
+          {!inThread && onOpenThread && (
+            <button
+              type="button"
+              className="chat-action-btn"
+              onClick={() => onOpenThread(msg.id)}
+              title="Reply in thread"
+              aria-label="Reply in thread"
+            >
+              <MessageSquare size={13} strokeWidth={1.75} />
+            </button>
+          )}
+
+          {/* Create Task button */}
           <button
+            type="button"
             className="chat-action-btn"
             onClick={() => onCreateTask(msg)}
             title="Create task from message"
+            aria-label="Create task from message"
           >
             <CheckSquare size={13} strokeWidth={1.75} />
           </button>
 
           {/* Emoji picker */}
           <div style={{ position: 'relative' }}>
-            <button className="chat-action-btn" onClick={() => setEmojiOpen(o => !o)} title="React">
+            <button
+              type="button"
+              className="chat-action-btn"
+              onClick={(e) => {
+                const openDown = shouldOpenPickerDown(e.currentTarget)
+                setPickerDown(openDown)
+                setInlineEmojiOpen(false)
+                setToolbarEmojiOpen((o) => !o)
+              }}
+              title="Add reaction"
+              aria-label="Add reaction"
+            >
               <Smile size={13} strokeWidth={1.75} />
             </button>
-            {emojiOpen && (
-              <div className="chat-emoji-picker">
-                {QUICK_EMOJIS.map(e => (
-                  <button key={e} className="chat-emoji-btn"
-                    onClick={() => { onReact(msg.id, e); setEmojiOpen(false) }}>
+            {toolbarEmojiOpen && (
+              <div className={`chat-emoji-picker align-right${pickerDown ? ' open-down' : ''}`}>
+                {QUICK_EMOJIS.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    className="chat-emoji-btn"
+                    onClick={() => {
+                      onReact(msg.id, e)
+                      setToolbarEmojiOpen(false)
+                    }}
+                  >
                     {e}
                   </button>
                 ))}
@@ -527,10 +646,22 @@ function MessageBubble({
           </div>
           {isMine && (
             <>
-              <button className="chat-action-btn" onClick={() => onEdit(msg.id, msg.content)} title="Edit">
+              <button
+                type="button"
+                className="chat-action-btn"
+                onClick={() => onEdit(msg.id, msg.content)}
+                title="Edit message"
+                aria-label="Edit message"
+              >
                 <Edit3 size={13} strokeWidth={1.75} />
               </button>
-              <button className="chat-action-btn danger" onClick={() => onDelete(msg.id)} title="Delete">
+              <button
+                type="button"
+                className="chat-action-btn danger"
+                onClick={() => onDelete(msg.id)}
+                title="Delete message"
+                aria-label="Delete message"
+              >
                 <Trash2 size={13} strokeWidth={1.75} />
               </button>
             </>
@@ -1204,26 +1335,114 @@ function MessageThread({
   channel,
   channelName,
   onCreateTask,
+  onOpenThread,
   linkedTasksByMsgId,
 }: {
   channel: Channel
   channelName: string
   onCreateTask: (msg: ChatMessage) => void
+  onOpenThread: (parentId: string) => void
   linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
 }) {
   const channelId = channel.id
   const msgs = useChatStore((s) => s.messagesByChannel[channelId] ?? EMPTY_MSGS)
   const messagesLoading = useChatStore((s) => s.messagesLoading)
+  const unreadCutoffId = useChatStore((s) => s.unreadCutoffs[channelId])
+  const clearUnreadCutoff = useChatStore((s) => s.clearUnreadCutoff)
   const editMessage = useChatStore((s) => s.editMessage)
   const deleteMessage = useChatStore((s) => s.deleteMessage)
   const toggleReaction = useChatStore((s) => s.toggleReaction)
   const user = useAuthStore((s) => s.user)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [editText,  setEditText]  = useState('')
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const [editText, setEditText] = useState('')
+  const [isScrolledUp, setIsScrolledUp] = useState(false)
+  const [unseenCount, setUnseenCount] = useState(0)
 
-  // Scroll to bottom on new messages
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs.length])
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const newDividerRef = useRef<HTMLDivElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const isNearBottomRef = useRef(true)
+  const prevChannelIdRef = useRef<string | null>(null)
+  const prevMsgCountRef = useRef(0)
+
+  const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const el = scrollContainerRef.current
+    if (!el) return
+    if (behavior === 'auto') {
+      el.scrollTop = el.scrollHeight
+    } else {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }
+    isNearBottomRef.current = true
+    setIsScrolledUp(false)
+    setUnseenCount(0)
+  }, [])
+
+  // Handle initial channel load / channel switch vs incremental new messages
+  useEffect(() => {
+    const el = scrollContainerRef.current
+    if (!el) return
+
+    const switchedChannel = prevChannelIdRef.current !== channelId
+    if (switchedChannel && msgs.length === 0 && messagesLoading) {
+      return
+    }
+
+    if (switchedChannel) {
+      prevChannelIdRef.current = channelId
+      prevMsgCountRef.current = msgs.length
+      isNearBottomRef.current = true
+      setIsScrolledUp(false)
+      setUnseenCount(0)
+
+      requestAnimationFrame(() => {
+        const container = scrollContainerRef.current
+        if (!container) return
+        const dividerEl = newDividerRef.current
+        if (dividerEl) {
+          const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+          if (dividerEl.offsetTop < maxScrollTop) {
+            container.scrollTop = Math.max(0, dividerEl.offsetTop - 24)
+            const dist = container.scrollHeight - container.scrollTop - container.clientHeight
+            const nearBottom = dist <= 80
+            isNearBottomRef.current = nearBottom
+            setIsScrolledUp(!nearBottom)
+            return
+          }
+        }
+        container.scrollTop = container.scrollHeight
+        isNearBottomRef.current = true
+        setIsScrolledUp(false)
+      })
+      return
+    }
+
+    const delta = msgs.length - prevMsgCountRef.current
+    prevMsgCountRef.current = msgs.length
+    if (delta > 0) {
+      const newestMsg = msgs[msgs.length - 1]
+      if (isNearBottomRef.current || newestMsg?.authorId === user?.id) {
+        requestAnimationFrame(() => {
+          bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+        })
+        setUnseenCount(0)
+      } else {
+        setUnseenCount((prev) => prev + delta)
+      }
+    }
+  }, [channelId, msgs, messagesLoading, user?.id])
+
+  const handleThreadScroll = () => {
+    const el = scrollContainerRef.current
+    if (!el) return
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+    const nearBottom = distFromBottom <= 80
+    isNearBottomRef.current = nearBottom
+    setIsScrolledUp(!nearBottom)
+    if (nearBottom && unseenCount > 0) {
+      setUnseenCount(0)
+    }
+  }
 
   // Group by date
   const grouped: { date: string; messages: ChatMessage[] }[] = []
@@ -1253,82 +1472,331 @@ function MessageThread({
   const memberCountLabel = `${channel.members.length} ${channel.members.length === 1 ? 'member' : 'members'}`
 
   return (
-    <div className="chat-thread">
-      <div className="chat-thread-inner">
-        <div className="chat-channel-intro">
-          <div className="chat-channel-intro-icon">
-            {isDM ? (
-              <AtSign size={18} strokeWidth={1.75} />
-            ) : (
-              <ChannelIcon type={channel.type} size={18} />
+    <div className="chat-thread-stage">
+      <div className="chat-thread" ref={scrollContainerRef} onScroll={handleThreadScroll}>
+        <div className="chat-thread-inner">
+          <div className="chat-channel-intro">
+            <div className="chat-channel-intro-icon">
+              {isDM ? (
+                <AtSign size={18} strokeWidth={1.75} />
+              ) : (
+                <ChannelIcon type={channel.type} size={18} />
+              )}
+            </div>
+            <div className="chat-channel-intro-title">
+              {isDM ? cleanName : `#${cleanName}`}
+            </div>
+            <p className="chat-channel-intro-desc">
+              {isDM
+                ? `This is the beginning of your direct message history with ${cleanName}.`
+                : `This is the beginning of #${cleanName}.`}
+            </p>
+            <div className="chat-channel-intro-meta">
+              {!isDM && channel.description ? `${channel.description} · ` : ''}
+              {memberCountLabel}
+            </div>
+            {msgs.length === 0 && (
+              <p className="chat-thread-empty-note">
+                No messages yet — send a note below to kick things off.
+              </p>
             )}
           </div>
-          <div className="chat-channel-intro-title">
-            {isDM ? cleanName : `#${cleanName}`}
-          </div>
-          <p className="chat-channel-intro-desc">
-            {isDM
-              ? `This is the beginning of your direct message history with ${cleanName}.`
-              : `This is the beginning of #${cleanName}.`}
-          </p>
-          <div className="chat-channel-intro-meta">
-            {!isDM && channel.description ? `${channel.description} · ` : ''}
-            {memberCountLabel}
-          </div>
-          {msgs.length === 0 && (
-            <p className="chat-thread-empty-note">
-              No messages yet — send a note below to kick things off.
-            </p>
-          )}
+
+          {grouped.map((group) => (
+            <div key={group.date}>
+              <div className="chat-date-divider"><span>{group.date}</span></div>
+              {group.messages.map((msg, idx) => {
+                const prevMsg = idx > 0 ? group.messages[idx - 1] : undefined
+                const isFirstUnread = Boolean(unreadCutoffId && msg.id === unreadCutoffId)
+                const continued = !isFirstUnread && isContinuation(prevMsg, msg)
+
+                return (
+                  <div key={msg.id}>
+                    {isFirstUnread && (
+                      <div ref={newDividerRef} className="chat-new-divider">
+                        <span>New messages</span>
+                        <button
+                          type="button"
+                          className="chat-new-divider-dismiss"
+                          onClick={() => clearUnreadCutoff(channelId)}
+                          title="Dismiss unread marker"
+                          aria-label="Dismiss unread marker"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+                    {editingId === msg.id ? (
+                      <div className="chat-message">
+                        <Avatar name={msg.author.displayName} size={28} />
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          <textarea
+                            className="chat-edit-input"
+                            value={editText}
+                            onChange={(e) => setEditText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(msg.id) }
+                              if (e.key === 'Escape') cancelEdit()
+                            }}
+                            autoFocus
+                            rows={2}
+                          />
+                          <div style={{ display: 'flex', gap: '0.375rem' }}>
+                            <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
+                            <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(msg.id)}>Save</button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <MessageBubble
+                        msg={msg}
+                        isMine={msg.authorId === user?.id}
+                        isContinued={continued}
+                        onEdit={startEdit}
+                        onDelete={(id) => deleteMessage(id, channelId)}
+                        onReact={(id, emoji) => toggleReaction(id, channelId, emoji)}
+                        onCreateTask={onCreateTask}
+                        onOpenThread={onOpenThread}
+                        linkedTask={linkedTasksByMsgId[msg.id]}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+          <div ref={bottomRef} style={{ height: 1 }} />
+        </div>
+      </div>
+
+      {(isScrolledUp || unseenCount > 0) && msgs.length > 0 && (
+        <button
+          type="button"
+          className="chat-scroll-bottom-btn"
+          onClick={() => scrollToLatest('smooth')}
+          title="Jump to latest messages"
+        >
+          <ArrowDown size={13} strokeWidth={2.25} />
+          <span>
+            {unseenCount > 0
+              ? `${unseenCount} ${unseenCount === 1 ? 'new message' : 'new messages'}`
+              : 'Jump to latest'}
+          </span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Thread Reply Panel
+// ---------------------------------------------------------------------------
+
+function ThreadPanel({
+  channel,
+  channelName,
+  parentMsg,
+  onClose,
+  onCreateTask,
+  hasOpenModal,
+}: {
+  channel: Channel
+  channelName: string
+  parentMsg: ChatMessage
+  onClose: () => void
+  onCreateTask: (msg: ChatMessage) => void
+  hasOpenModal: boolean
+}) {
+  const replies = useChatStore((s) => s.repliesByParentId[parentMsg.id] ?? EMPTY_MSGS)
+  const loading = useChatStore((s) => s.repliesLoading[parentMsg.id] ?? false)
+  const sendReply = useChatStore((s) => s.sendReply)
+  const editMessage = useChatStore((s) => s.editMessage)
+  const deleteMessage = useChatStore((s) => s.deleteMessage)
+  const toggleReaction = useChatStore((s) => s.toggleReaction)
+  const user = useAuthStore((s) => s.user)
+
+  const [replyText, setReplyText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const repliesEndRef = useRef<HTMLDivElement>(null)
+
+  const cleanName = channelName.replace(/^#+/, '')
+  const subtitle = channel.type === 'DIRECT' ? cleanName : `#${cleanName}`
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const nextHeight = Math.min(el.scrollHeight, 120)
+    el.style.height = `${nextHeight}px`
+    el.style.overflowY = el.scrollHeight > 120 ? 'auto' : 'hidden'
+  }, [replyText])
+
+  useEffect(() => {
+    if (replies.length > 0) {
+      repliesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [replies.length])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !hasOpenModal && !editingId) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose, hasOpenModal, editingId])
+
+  const submitReply = async () => {
+    const content = replyText.trim()
+    if (!content || sending) return
+    setSending(true)
+    setReplyText('')
+    try {
+      await sendReply(channel.id, parentMsg.id, content)
+    } catch {
+      setReplyText(content)
+    } finally {
+      setSending(false)
+    }
+    textareaRef.current?.focus()
+  }
+
+  const startEdit = (id: string, content: string) => { setEditingId(id); setEditText(content) }
+  const cancelEdit = () => { setEditingId(null); setEditText('') }
+  const saveEdit = async (id: string) => {
+    if (!editText.trim()) return
+    await editMessage(id, channel.id, editText.trim())
+    cancelEdit()
+  }
+
+  const displayedReplyCount = Math.max(parentMsg._count?.replies ?? 0, replies.length)
+
+  return (
+    <aside className="chat-thread-panel" aria-label="Message thread">
+      <div className="chat-thread-panel-header">
+        <div className="chat-thread-panel-title-wrap">
+          <h2 className="chat-thread-panel-title">Thread</h2>
+          <span className="chat-thread-panel-channel">{subtitle}</span>
+        </div>
+        <button
+          type="button"
+          className="chat-thread-panel-close"
+          onClick={onClose}
+          title="Close thread (Esc)"
+          aria-label="Close thread"
+        >
+          <X size={15} strokeWidth={2} />
+        </button>
+      </div>
+
+      <div className="chat-thread-panel-body">
+        <div className="chat-thread-root">
+          <MessageBubble
+            msg={parentMsg}
+            isMine={parentMsg.authorId === user?.id}
+            isContinued={false}
+            inThread
+            onEdit={startEdit}
+            onDelete={(id) => deleteMessage(id, channel.id)}
+            onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
+            onCreateTask={onCreateTask}
+          />
         </div>
 
-        {grouped.map(group => (
-          <div key={group.date}>
-            <div className="chat-date-divider"><span>{group.date}</span></div>
-            {group.messages.map((msg, idx) => {
-              const prevMsg = idx > 0 ? group.messages[idx - 1] : undefined
-              const continued = isContinuation(prevMsg, msg)
+        <div className="chat-thread-replies-divider">
+          <span>
+            {displayedReplyCount === 0
+              ? 'No replies yet'
+              : `${displayedReplyCount} ${displayedReplyCount === 1 ? 'reply' : 'replies'}`}
+          </span>
+        </div>
 
-              return editingId === msg.id ? (
-                <div key={msg.id} className="chat-message">
-                  <Avatar name={msg.author.displayName} size={28} />
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <textarea
-                      className="chat-edit-input"
-                      value={editText}
-                      onChange={e => setEditText(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(msg.id) }
-                        if (e.key === 'Escape') cancelEdit()
-                      }}
-                      autoFocus
-                      rows={2}
-                    />
-                    <div style={{ display: 'flex', gap: '0.375rem' }}>
-                      <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
-                      <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(msg.id)}>Save</button>
-                    </div>
+        {loading && replies.length === 0 ? (
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '1.5rem' }}>
+            <Loader2 size={18} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-secondary)' }} />
+          </div>
+        ) : (
+          replies.map((reply, idx) => {
+            const prevReply = idx > 0 ? replies[idx - 1] : undefined
+            const continued = isContinuation(prevReply, reply)
+
+            return editingId === reply.id ? (
+              <div key={reply.id} className="chat-message">
+                <Avatar name={reply.author.displayName} size={28} />
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <textarea
+                    className="chat-edit-input"
+                    value={editText}
+                    onChange={(e) => setEditText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(reply.id) }
+                      if (e.key === 'Escape') { e.stopPropagation(); cancelEdit() }
+                    }}
+                    autoFocus
+                    rows={2}
+                  />
+                  <div style={{ display: 'flex', gap: '0.375rem' }}>
+                    <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
+                    <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(reply.id)}>Save</button>
                   </div>
                 </div>
-              ) : (
-                <MessageBubble
-                  key={msg.id}
-                  msg={msg}
-                  isMine={msg.authorId === user?.id}
-                  isContinued={continued}
-                  onEdit={startEdit}
-                  onDelete={(id) => deleteMessage(id, channelId)}
-                  onReact={(id, emoji) => toggleReaction(id, channelId, emoji)}
-                  onCreateTask={onCreateTask}
-                  linkedTask={linkedTasksByMsgId[msg.id]}
-                />
-              )
-            })}
-          </div>
-        ))}
-        <div ref={bottomRef} style={{ height: 1 }} />
+              </div>
+            ) : (
+              <MessageBubble
+                key={reply.id}
+                msg={reply}
+                isMine={reply.authorId === user?.id}
+                isContinued={continued}
+                inThread
+                onEdit={startEdit}
+                onDelete={(id) => deleteMessage(id, channel.id)}
+                onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
+                onCreateTask={onCreateTask}
+              />
+            )
+          })
+        )}
+        <div ref={repliesEndRef} style={{ height: 1 }} />
       </div>
-    </div>
+
+      <div className="chat-thread-composer">
+        <div className="chat-input-box">
+          <textarea
+            ref={textareaRef}
+            className="chat-input"
+            placeholder="Reply in thread…"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                submitReply()
+              }
+            }}
+            rows={1}
+          />
+          <div className="chat-composer-footer" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="chat-send-btn"
+              onClick={submitReply}
+              disabled={!replyText.trim() || sending}
+              title="Send reply (Enter)"
+              aria-label="Send reply"
+            >
+              {sending
+                ? <Loader2 size={14} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
+                : <Send size={14} strokeWidth={2} />}
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
   )
 }
 
@@ -1342,6 +1810,10 @@ export function ChatPage() {
   const setActiveChannel = useChatStore((s) => s.setActiveChannel)
   const connectRealtime = useChatStore((s) => s.connectRealtime)
   const typingUsers = useChatStore((s) => s.typingUsers)
+  const messagesByChannel = useChatStore((s) => s.messagesByChannel)
+  const activeThreadParentId = useChatStore((s) => s.activeThreadParentId)
+  const openThread = useChatStore((s) => s.openThread)
+  const closeThread = useChatStore((s) => s.closeThread)
   const showCreateChannel = useChatStore((s) => s.showCreateChannel)
   const setShowCreateChannel = useChatStore((s) => s.setShowCreateChannel)
   const user = useAuthStore((s) => s.user)
@@ -1518,6 +1990,7 @@ export function ChatPage() {
             channel={activeChannel}
             channelName={activeChannelName}
             onCreateTask={(m) => setMsgToTaskSource(m)}
+            onOpenThread={(parentId) => openThread(parentId)}
             linkedTasksByMsgId={linkedTasksByMsgId}
           />
 
@@ -1552,6 +2025,24 @@ export function ChatPage() {
           </button>
         </div>
       )}
+
+      {/* Persistent Thread Reply Panel */}
+      {activeChannel && activeThreadParentId && (() => {
+        const parentMsg = (messagesByChannel[activeChannel.id] ?? EMPTY_MSGS).find(
+          (m) => m.id === activeThreadParentId
+        )
+        if (!parentMsg) return null
+        return (
+          <ThreadPanel
+            channel={activeChannel}
+            channelName={activeChannelName}
+            parentMsg={parentMsg}
+            onClose={closeThread}
+            onCreateTask={(m) => setMsgToTaskSource(m)}
+            hasOpenModal={Boolean(showCreateChannel || showCreateDM || msgToTaskSource)}
+          />
+        )
+      })()}
 
       {/* Create channel modal */}
       {showCreateChannel && (

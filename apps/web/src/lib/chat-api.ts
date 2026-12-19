@@ -39,6 +39,7 @@ export interface ChatMessage {
   isEdited: boolean
   isDeleted: boolean
   fileId?: string | null
+  file?: { id: string; name: string; size: number; mimeType: string } | null
   reactions: MessageReaction[]
   _count?: { replies: number }
   createdAt: string
@@ -101,7 +102,15 @@ export const messagesApi = {
     await api.delete(`/messages/${messageId}`)
   },
 
-  toggleReaction: async (messageId: string, emoji: string): Promise<{ action: string; emoji: string }> => {
+  listReplies: async (messageId: string): Promise<ChatMessage[]> => {
+    const res = await api.get(`/messages/${messageId}/replies`)
+    return res.data.data
+  },
+
+  toggleReaction: async (
+    messageId: string,
+    emoji: string
+  ): Promise<{ action: string; emoji: string; message?: ChatMessage }> => {
     const res = await api.post(`/messages/${messageId}/reactions`, { emoji })
     return res.data.data
   },
