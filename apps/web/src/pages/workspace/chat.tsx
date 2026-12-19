@@ -204,7 +204,7 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
         <div className="task-unfurl-card-accent" style={{ background: 'var(--border-zone)' }} />
         <div className="task-unfurl-card-body">
           <div className="task-unfurl-card-top">
-            <span className="msg-task-badge-code" style={{ opacity: 0.7 }}>
+            <span className="msg-task-badge-code invalid">
               {code.toUpperCase()}
             </span>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
@@ -1859,56 +1859,65 @@ function ChatComposer({
               <span>{suggestions.kind === 'mention' ? 'People' : 'Tasks'}</span>
               <span className="chat-autocomplete-hint-keys">↑↓ · Enter to select</span>
             </div>
-            {suggestions.items.map((item, idx) => {
-              const active = idx === clampedIndex
-              if (suggestions.kind === 'mention') {
-                const member = item as MentionCandidate
-                const isSelf = member.id === currentUserId
+            {(() => {
+              const showTaskProjectName =
+                suggestions.kind === 'task' &&
+                new Set((suggestions.items as TaskAutocompleteItem[]).map((i) => i.task.projectId)).size > 1
+              return suggestions.items.map((item, idx) => {
+                const active = idx === clampedIndex
+                if (suggestions.kind === 'mention') {
+                  const member = item as MentionCandidate
+                  const isSelf = member.id === currentUserId
+                  return (
+                    <button
+                      key={member.id}
+                      ref={(el) => { autocompleteItemRefs.current[idx] = el }}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={`chat-autocomplete-item${active ? ' active' : ''}`}
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => selectSuggestion(member)}
+                    >
+                      <Avatar name={member.displayName} size={22} />
+                      <span className="chat-autocomplete-primary">
+                        {member.displayName}
+                        {isSelf && <span className="chat-autocomplete-self-tag">(you)</span>}
+                      </span>
+                      {member.email && (
+                        <span className="chat-autocomplete-secondary">{member.email}</span>
+                      )}
+                    </button>
+                  )
+                }
+
+                const taskItem = item as TaskAutocompleteItem
                 return (
                   <button
-                    key={member.id}
+                    key={taskItem.task.id}
                     ref={(el) => { autocompleteItemRefs.current[idx] = el }}
                     type="button"
                     role="option"
                     aria-selected={active}
                     className={`chat-autocomplete-item${active ? ' active' : ''}`}
                     onMouseEnter={() => setSelectedIndex(idx)}
-                    onClick={() => selectSuggestion(member)}
+                    onClick={() => selectSuggestion(taskItem)}
                   >
-                    <Avatar name={member.displayName} size={22} />
-                    <span className="chat-autocomplete-primary">
-                      {member.displayName}
-                      {isSelf && <span className="chat-autocomplete-self-tag">(you)</span>}
-                    </span>
-                    {member.email && (
-                      <span className="chat-autocomplete-secondary">{member.email}</span>
+                    <span
+                      className="chat-autocomplete-status-dot"
+                      style={{ background: taskItem.statusColor }}
+                    />
+                    <span className="chat-autocomplete-code">{taskItem.code}</span>
+                    <span className="chat-autocomplete-primary">{taskItem.task.title}</span>
+                    {showTaskProjectName && (
+                      <span className="chat-autocomplete-secondary chat-autocomplete-project">
+                        {taskItem.projectName}
+                      </span>
                     )}
                   </button>
                 )
-              }
-
-              const taskItem = item as TaskAutocompleteItem
-              return (
-                <button
-                  key={taskItem.task.id}
-                  ref={(el) => { autocompleteItemRefs.current[idx] = el }}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  className={`chat-autocomplete-item${active ? ' active' : ''}`}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={() => selectSuggestion(taskItem)}
-                >
-                  <span
-                    className="chat-autocomplete-status-dot"
-                    style={{ background: taskItem.statusColor }}
-                  />
-                  <span className="chat-autocomplete-code">{taskItem.code}</span>
-                  <span className="chat-autocomplete-primary">{taskItem.task.title}</span>
-                  <span className="chat-autocomplete-secondary">{taskItem.projectName}</span>
-                </button>
-              )
-            })}
+              })
+            })()}
           </div>
         )}
 
@@ -2116,15 +2125,17 @@ function ChatComposer({
         </div>
       </div>
 
-      {showHints && (
-        <div className={`chat-input-hint${isFocused ? ' visible' : ''}`}>
-          <span>
-            <strong>{isMac ? 'Return' : 'Enter'}</strong> to send ·{' '}
-            <strong>{isMac ? 'Shift + Return' : 'Shift + Enter'}</strong> new line ·{' '}
-            Type <strong>@</strong> to mention · <strong>#{exampleCode}</strong> for tasks
-          </span>
-        </div>
-      )}
+      <div className={`chat-input-hint${showHints && isFocused ? ' visible' : ''}`}>
+        <span>
+          <strong>{isMac ? 'Return' : 'Enter'}</strong> {variant === 'thread' ? 'to reply' : 'to send'} ·{' '}
+          <strong>{isMac ? 'Shift + Return' : 'Shift + Enter'}</strong> new line
+          {variant === 'channel' && (
+            <>
+              {' '}· Type <strong>@</strong> to mention · <strong>#{exampleCode}</strong> for tasks
+            </>
+          )}
+        </span>
+      </div>
     </div>
   )
 }
@@ -2475,6 +2486,7 @@ function ThreadPanel({
   onClose,
   onCreateTask,
   hasOpenModal,
+  linkedTasksByMsgId,
   members,
   mentionNames,
   tasks,
@@ -2486,6 +2498,7 @@ function ThreadPanel({
   onClose: () => void
   onCreateTask: (msg: ChatMessage) => void
   hasOpenModal: boolean
+  linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
   members: MentionCandidate[]
   mentionNames: string[]
   tasks: TaskAutocompleteItem[]
@@ -2532,6 +2545,8 @@ function ThreadPanel({
   }
 
   const displayedReplyCount = Math.max(parentMsg._count?.replies ?? 0, replies.length)
+  const rootDateStr = new Date(parentMsg.createdAt).toDateString()
+  const showRootDateDivider = rootDateStr !== new Date().toDateString()
 
   return (
     <aside className="chat-thread-panel" aria-label="Message thread">
@@ -2551,78 +2566,98 @@ function ThreadPanel({
         </button>
       </div>
 
-      <div className="chat-thread-panel-body">
-        <div className="chat-thread-root">
-          <MessageBubble
-            msg={parentMsg}
-            isMine={parentMsg.authorId === user?.id}
-            isContinued={false}
-            inThread
-            onEdit={startEdit}
-            onDelete={(id) => deleteMessage(id, channel.id)}
-            onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
-            onCreateTask={onCreateTask}
-            mentionNames={mentionNames}
-            currentUserName={user?.displayName}
-          />
-        </div>
-
-        <div className="chat-thread-replies-divider">
-          <span>
-            {displayedReplyCount === 0
-              ? 'No replies yet'
-              : `${displayedReplyCount} ${displayedReplyCount === 1 ? 'reply' : 'replies'}`}
-          </span>
-        </div>
-
-        {loading && replies.length === 0 ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '1.5rem' }}>
-            <Loader2 size={18} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-secondary)' }} />
+      <div className="chat-thread-panel-stage">
+        <div className="chat-thread-panel-body">
+          {showRootDateDivider && (
+            <div className="chat-date-divider">
+              <span>{formatDate(parentMsg.createdAt)}</span>
+            </div>
+          )}
+          <div className="chat-thread-root">
+            <MessageBubble
+              msg={parentMsg}
+              isMine={parentMsg.authorId === user?.id}
+              isContinued={false}
+              inThread
+              onEdit={startEdit}
+              onDelete={(id) => deleteMessage(id, channel.id)}
+              onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
+              onCreateTask={onCreateTask}
+              linkedTask={linkedTasksByMsgId[parentMsg.id]}
+              mentionNames={mentionNames}
+              currentUserName={user?.displayName}
+            />
           </div>
-        ) : (
-          replies.map((reply, idx) => {
-            const prevReply = idx > 0 ? replies[idx - 1] : undefined
-            const continued = isContinuation(prevReply, reply)
 
-            return editingId === reply.id ? (
-              <div key={reply.id} className="chat-message">
-                <Avatar name={reply.author.displayName} size={28} />
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <textarea
-                    className="chat-edit-input"
-                    value={editText}
-                    onChange={(e) => setEditText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(reply.id) }
-                      if (e.key === 'Escape') { e.stopPropagation(); cancelEdit() }
-                    }}
-                    autoFocus
-                    rows={2}
-                  />
-                  <div style={{ display: 'flex', gap: '0.375rem' }}>
-                    <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
-                    <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(reply.id)}>Save</button>
-                  </div>
+          <div className="chat-thread-replies-divider">
+            <span>
+              {displayedReplyCount === 0
+                ? 'No replies yet'
+                : `${displayedReplyCount} ${displayedReplyCount === 1 ? 'reply' : 'replies'}`}
+            </span>
+          </div>
+
+          {loading && replies.length === 0 ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '1.5rem' }}>
+              <Loader2 size={18} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-secondary)' }} />
+            </div>
+          ) : (
+            replies.map((reply, idx) => {
+              const prevReply = idx > 0 ? replies[idx - 1] : undefined
+              const replyDateStr = new Date(reply.createdAt).toDateString()
+              const prevDateStr = prevReply ? new Date(prevReply.createdAt).toDateString() : rootDateStr
+              const showDateDivider = replyDateStr !== prevDateStr
+              const continued = !showDateDivider && isContinuation(prevReply, reply)
+
+              return (
+                <div key={reply.id}>
+                  {showDateDivider && (
+                    <div className="chat-date-divider">
+                      <span>{formatDate(reply.createdAt)}</span>
+                    </div>
+                  )}
+                  {editingId === reply.id ? (
+                    <div className="chat-message">
+                      <Avatar name={reply.author.displayName} size={28} />
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                        <textarea
+                          className="chat-edit-input"
+                          value={editText}
+                          onChange={(e) => setEditText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(reply.id) }
+                            if (e.key === 'Escape') { e.stopPropagation(); cancelEdit() }
+                          }}
+                          autoFocus
+                          rows={2}
+                        />
+                        <div style={{ display: 'flex', gap: '0.375rem' }}>
+                          <button className="modal-btn secondary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={cancelEdit}>Cancel</button>
+                          <button className="modal-btn primary" style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }} onClick={() => saveEdit(reply.id)}>Save</button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <MessageBubble
+                      msg={reply}
+                      isMine={reply.authorId === user?.id}
+                      isContinued={continued}
+                      inThread
+                      onEdit={startEdit}
+                      onDelete={(id) => deleteMessage(id, channel.id)}
+                      onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
+                      onCreateTask={onCreateTask}
+                      linkedTask={linkedTasksByMsgId[reply.id]}
+                      mentionNames={mentionNames}
+                      currentUserName={user?.displayName}
+                    />
+                  )}
                 </div>
-              </div>
-            ) : (
-              <MessageBubble
-                key={reply.id}
-                msg={reply}
-                isMine={reply.authorId === user?.id}
-                isContinued={continued}
-                inThread
-                onEdit={startEdit}
-                onDelete={(id) => deleteMessage(id, channel.id)}
-                onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
-                onCreateTask={onCreateTask}
-                mentionNames={mentionNames}
-                currentUserName={user?.displayName}
-              />
-            )
-          })
-        )}
-        <div ref={repliesEndRef} style={{ height: 1 }} />
+              )
+            })
+          )}
+          <div ref={repliesEndRef} style={{ height: 1 }} />
+        </div>
       </div>
 
       <ChatComposer
@@ -2631,7 +2666,7 @@ function ThreadPanel({
         sendTitle="Send reply"
         submitAriaLabel="Send reply"
         maxHeight={120}
-        showHints={false}
+        showHints
         exampleCode={exampleCode}
         members={members}
         tasks={tasks}
@@ -2852,12 +2887,19 @@ export function ChatPage() {
       byId.set(t.id, t)
     }
     const projById = new Map(projects.map((p) => [p.id, p]))
+    const projIndexById = new Map(projects.map((p, idx) => [p.id, idx]))
     return Array.from(byId.values())
       .sort((a, b) => {
         const aMatched = matchedProject && a.projectId === matchedProject.id ? 0 : 1
         const bMatched = matchedProject && b.projectId === matchedProject.id ? 0 : 1
         if (aMatched !== bMatched) return aMatched - bMatched
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        if (a.projectId !== b.projectId) {
+          return (projIndexById.get(a.projectId) ?? 999) - (projIndexById.get(b.projectId) ?? 999)
+        }
+        const aSeq = a.seqId ?? Number.MAX_SAFE_INTEGER
+        const bSeq = b.seqId ?? Number.MAX_SAFE_INTEGER
+        if (aSeq !== bSeq) return aSeq - bSeq
+        return a.title.localeCompare(b.title)
       })
       .map((task) => {
         const proj = projById.get(task.projectId) ?? null
@@ -2988,6 +3030,7 @@ export function ChatPage() {
             onClose={closeThread}
             onCreateTask={(m) => setMsgToTaskSource(m)}
             hasOpenModal={Boolean(showCreateChannel || showCreateDM || msgToTaskSource)}
+            linkedTasksByMsgId={linkedTasksByMsgId}
             members={mentionMembers}
             mentionNames={mentionNames}
             tasks={taskAutocompleteItems}
