@@ -5146,11 +5146,11 @@ html.dark .topbar {
 }
 .chat-message:hover,
 .chat-message.hovered {
-  background: rgba(0, 0, 0, 0.028);
+  background: rgba(0, 0, 0, 0.055);
 }
 .dark .chat-message:hover,
 .dark .chat-message.hovered {
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.06);
 }
 .chat-message.hovered {
   z-index: 12;
@@ -5620,6 +5620,11 @@ html.dark .topbar {
 }
 .chat-message-actions.dock-inside {
   top: 0.375rem;
+}
+:root:not(.dark) .chat-message-actions {
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.09);
 }
 
 .chat-action-btn {
