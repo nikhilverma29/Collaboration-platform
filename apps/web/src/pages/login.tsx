@@ -1,9 +1,21 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, ArrowRight, Loader2, AlertCircle } from 'lucide-react'
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Loader2,
+  AlertCircle,
+  ArrowUp,
+  Hash,
+  LayoutGrid,
+  MessageSquare,
+  ShieldCheck,
+} from 'lucide-react'
 import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { ThemeSelector } from '@/components/theme-selector'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 import type { AuthUser, WorkspaceMembership, ApiSuccess } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -76,10 +88,10 @@ function validate(mode: Mode, form: FormState): FieldError {
 }
 
 // ---------------------------------------------------------------------------
-// FloatingInput — labelled input with error state
+// AuthInput — labelled input with error state, eye toggle & Caps Lock hint
 // ---------------------------------------------------------------------------
 
-interface FloatingInputProps {
+interface AuthInputProps {
   id: string
   label: string
   type: string
@@ -90,9 +102,11 @@ interface FloatingInputProps {
   placeholder?: string
   showToggle?: boolean
   disabled?: boolean
+  capsLock?: boolean
+  onCapsLockChange?: (active: boolean) => void
 }
 
-function FloatingInput({
+function AuthInput({
   id,
   label,
   type: initialType,
@@ -103,9 +117,16 @@ function FloatingInput({
   placeholder,
   showToggle = false,
   disabled = false,
-}: FloatingInputProps) {
+  capsLock = false,
+  onCapsLockChange,
+}: AuthInputProps) {
   const [visible, setVisible] = useState(false)
   const type = showToggle ? (visible ? 'text' : 'password') : initialType
+
+  function handleKeyEvent(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!onCapsLockChange) return
+    onCapsLockChange(Boolean(e.getModifierState?.('CapsLock')))
+  }
 
   return (
     <div className="form-field">
@@ -118,36 +139,33 @@ function FloatingInput({
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={showToggle ? handleKeyEvent : undefined}
+          onKeyUp={showToggle ? handleKeyEvent : undefined}
+          onBlur={showToggle && onCapsLockChange ? () => onCapsLockChange(false) : undefined}
           className={`form-input${error ? ' error' : ''}`}
           autoComplete={autoComplete}
           placeholder={placeholder}
           disabled={disabled}
-          style={showToggle ? { paddingRight: '2.5rem' } : undefined}
+          style={showToggle ? { paddingRight: '2.75rem' } : undefined}
         />
         {showToggle && (
           <button
             type="button"
+            className="auth-pwd-toggle"
             onClick={() => setVisible((v) => !v)}
             aria-label={visible ? 'Hide password' : 'Show password'}
-            style={{
-              position: 'absolute',
-              right: '0.625rem',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '0.25rem',
-              borderRadius: '0.25rem',
-              transition: 'color var(--duration-fast) var(--ease-standard)',
-            }}
             tabIndex={-1}
           >
-            {visible ? <EyeOff size={14} /> : <Eye size={14} />}
+            {visible ? <EyeOff size={16} strokeWidth={1.85} /> : <Eye size={16} strokeWidth={1.85} />}
           </button>
         )}
       </div>
+      {showToggle && capsLock && (
+        <span className="auth-caps-hint" role="status">
+          <AlertCircle size={12} strokeWidth={2} />
+          Caps Lock is on
+        </span>
+      )}
       {error && (
         <span className="form-error">
           <AlertCircle size={11} />
@@ -173,13 +191,13 @@ export default function LoginPage() {
   const [form, setForm] = useState<FormState>({ displayName: '', email: '', password: '' })
   const [errors, setErrors] = useState<FieldError>({})
   const [loading, setLoading] = useState(false)
+  const [capsLockOn, setCapsLockOn] = useState(false)
 
   function field(key: keyof FormState) {
     return {
       value: form[key],
       onChange: (v: string) => {
         setForm((f) => ({ ...f, [key]: v }))
-        // Clear field error on change
         if (errors[key]) setErrors((e) => ({ ...e, [key]: undefined }))
       },
     }
@@ -188,6 +206,7 @@ export default function LoginPage() {
   function switchMode(next: Mode) {
     setMode(next)
     setErrors({})
+    setCapsLockOn(false)
     setForm({ displayName: '', email: '', password: '' })
   }
 
@@ -242,18 +261,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: '100dvh',
-        background: 'var(--background)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1.5rem',
-        position: 'relative',
-        overflow: 'hidden',
-      }}
-    >
+    <div className="auth-shell">
       {/* Subtle background glow */}
       <div
         aria-hidden="true"
@@ -270,222 +278,226 @@ export default function LoginPage() {
         }}
       />
 
-      {/* Auth card */}
-      <div
-        className="animate-scale-in"
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          width: '100%',
-          maxWidth: '22rem',
-          background: 'var(--surface-card)',
-          border: '1px solid var(--border-card)',
-          borderRadius: '0.875rem',
-          padding: '2rem',
-          boxShadow: 'var(--shadow-xl)',
-        }}
-      >
-        {/* Logo + title */}
-        <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
-          <div
-            style={{
-              width: '2.5rem',
-              height: '2.5rem',
-              borderRadius: '0.625rem',
-              background: 'var(--accent-brand)',
-              color: 'var(--accent-foreground)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 800,
-              fontSize: '1.1rem',
-              letterSpacing: '-0.03em',
-              margin: '0 auto 0.875rem',
-            }}
-          >
-            S
-          </div>
-          <h1
-            style={{
-              fontSize: '1.125rem',
-              fontWeight: 700,
-              color: 'var(--text-primary)',
-              letterSpacing: '-0.015em',
-            }}
-          >
-            {mode === 'login' ? 'Welcome back' : 'Create an account'}
-          </h1>
-          <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-            {mode === 'login'
-              ? 'Sign in to your Syncra workspace'
-              : 'Start collaborating with your team'}
-          </p>
-        </div>
-
-        {isInviteRedirect && (
-          <p
-            style={{
-              fontSize: '0.75rem',
-              color: 'var(--text-secondary)',
-              background: 'var(--surface-subtle)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '0.4375rem',
-              padding: '0.5rem 0.625rem',
-              marginBottom: '0.875rem',
-              textAlign: 'center',
-              lineHeight: 1.45,
-            }}
-          >
-            Sign in or create an account to accept your workspace invite
-          </p>
-        )}
-
-        {/* Mode tabs */}
-        <div
-          style={{
-            display: 'flex',
-            background: 'var(--surface-hover)',
-            borderRadius: '0.5rem',
-            padding: '0.1875rem',
-            marginBottom: '1.25rem',
-          }}
-        >
-          {(['login', 'register'] as Mode[]).map((m) => (
-            <button
-              key={m}
-              onClick={() => switchMode(m)}
-              style={{
-                flex: 1,
-                padding: '0.375rem 0',
-                borderRadius: '0.3125rem',
-                fontSize: '0.8125rem',
-                fontWeight: 500,
-                transition: 'all var(--duration-fast) var(--ease-standard)',
-                background: mode === m ? 'var(--surface-card)' : 'transparent',
-                color: mode === m ? 'var(--text-primary)' : 'var(--text-secondary)',
-                boxShadow: mode === m ? 'var(--shadow-sm)' : 'none',
-                cursor: 'pointer',
-                border: 'none',
-              }}
-            >
-              {m === 'login' ? 'Sign in' : 'Register'}
-            </button>
-          ))}
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} noValidate>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
-            {/* Name field — register only */}
-            {mode === 'register' && (
-              <FloatingInput
-                id="displayName"
-                label="Full name"
-                type="text"
-                autoComplete="name"
-                placeholder="Alex Johnson"
-                disabled={loading}
-                error={errors.displayName}
-                {...field('displayName')}
-              />
-            )}
-
-            <FloatingInput
-              id="email"
-              label="Email address"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              disabled={loading}
-              error={errors.email}
-              {...field('email')}
-            />
-
-            <FloatingInput
-              id="password"
-              label="Password"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              placeholder={mode === 'register' ? 'Min. 8 characters' : '••••••••'}
-              showToggle
-              disabled={loading}
-              error={errors.password}
-              {...field('password')}
-            />
-          </div>
-
-          {/* Global error */}
-          {errors.global && (
-            <div
-              style={{
-                marginTop: '0.875rem',
-                padding: '0.625rem 0.75rem',
-                borderRadius: '0.4375rem',
-                background: 'var(--error-subtle)',
-                border: '1px solid var(--error)',
-                fontSize: '0.8125rem',
-                color: 'var(--error)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '0.4375rem',
-              }}
-            >
-              <AlertCircle size={13} style={{ flexShrink: 0, marginTop: '0.0625rem' }} />
-              {errors.global}
-            </div>
-          )}
-
-          {/* Submit */}
-          <button
-            type="submit"
-            className="btn btn-primary btn-full"
-            disabled={loading}
-            style={{ marginTop: '1.25rem' }}
-          >
-            {loading ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <>
-                <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
-                <ArrowRight size={14} strokeWidth={2} />
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Footer */}
-        <p
-          style={{
-            fontSize: '0.75rem',
-            color: 'var(--text-tertiary)',
-            textAlign: 'center',
-            marginTop: '1.25rem',
-          }}
-        >
-          {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
-          <button
-            type="button"
-            onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-            style={{
-              color: 'var(--accent-brand)',
-              fontWeight: 500,
-              cursor: 'pointer',
-              background: 'none',
-              border: 'none',
-              padding: 0,
-              font: 'inherit',
-              fontSize: 'inherit',
-            }}
-          >
-            {mode === 'login' ? 'Register' : 'Sign in'}
-          </button>
-        </p>
-      </div>
-
-      {/* Theme selector — below card, centered */}
-      <div style={{ marginTop: '1.5rem', zIndex: 1, position: 'relative' }}>
+      {/* Corner theme toggle */}
+      <div className="auth-theme-toggle">
         <ThemeSelector />
       </div>
+
+      {/* Left showcase panel (hidden <= 920px) */}
+      <section className="auth-showcase" aria-label="About Syncra">
+        <div className="auth-brand">
+          <div className="auth-brand-mark" aria-hidden="true">S</div>
+          <span className="auth-brand-wordmark">Syncra</span>
+        </div>
+
+        <div className="auth-showcase-body">
+          <div className="auth-showcase-copy">
+            <h2 className="auth-showcase-headline">
+              One calm workspace for tasks, chat, and decisions.
+            </h2>
+            <p className="auth-showcase-sub">
+              Keep projects, real-time conversations, and team roles aligned without tab chaos.
+            </p>
+          </div>
+
+          <div className="auth-preview" aria-hidden="true">
+            <div className="auth-preview-board">
+              <div className="auth-preview-col-head">
+                <span className="auth-preview-status-dot" />
+                <span>In Progress</span>
+                <span className="auth-preview-count">1</span>
+              </div>
+              <div className="auth-preview-task">
+                <div className="auth-preview-task-top">
+                  <span className="auth-preview-code">CPR-1</span>
+                  <span className="auth-preview-priority">
+                    <ArrowUp size={11} strokeWidth={2.25} />
+                    High
+                  </span>
+                </div>
+                <div className="auth-preview-task-title">Add billing page empty states</div>
+                <div className="auth-preview-task-foot">
+                  <div className="auth-preview-tags">
+                    <span className="auth-preview-tag design">Design</span>
+                    <span className="auth-preview-tag frontend">Frontend</span>
+                  </div>
+                  <div className="auth-preview-avatars">
+                    <span
+                      className="auth-preview-avatar"
+                      style={{ background: getAvatarColor('Nikhil') }}
+                    >
+                      {getInitials('Nikhil')}
+                    </span>
+                    <span
+                      className="auth-preview-avatar"
+                      style={{ background: getAvatarColor('User') }}
+                    >
+                      {getInitials('User')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="auth-preview-chat">
+              <div className="auth-preview-chat-head">
+                <Hash size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)' }} />
+                <span className="auth-preview-channel">design</span>
+                <span className="auth-preview-chat-dot">·</span>
+                <span className="auth-preview-chat-topic">Product &amp; UI</span>
+              </div>
+              <div className="auth-preview-msg">
+                <span
+                  className="auth-preview-msg-avatar"
+                  style={{ background: getAvatarColor('Beta') }}
+                >
+                  {getInitials('Beta')}
+                </span>
+                <div className="auth-preview-msg-body">
+                  <div className="auth-preview-msg-meta">
+                    <span className="auth-preview-sender">Beta</span>
+                    <span className="auth-preview-time">Today</span>
+                  </div>
+                  <div className="auth-preview-msg-text">
+                    <span className="auth-preview-mention">@Nikhil</span> ready to review{' '}
+                    <span className="auth-preview-ref">CPR-1</span> before handoff.
+                  </div>
+                  <span className="auth-preview-reply-pill">1 reply · Today</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="auth-capabilities">
+          <span className="auth-cap-pill">
+            <LayoutGrid size={12} strokeWidth={1.85} />
+            Kanban boards
+          </span>
+          <span className="auth-cap-pill">
+            <MessageSquare size={12} strokeWidth={1.85} />
+            Real-time chat
+          </span>
+          <span className="auth-cap-pill">
+            <ShieldCheck size={12} strokeWidth={1.85} />
+            Role-based access
+          </span>
+        </div>
+      </section>
+
+      {/* Right auth form pane */}
+      <main className="auth-form-pane">
+        <div className="auth-card">
+          {/* Compact brand header on narrow/mobile viewports */}
+          <div className="auth-mobile-brand">
+            <div className="auth-brand">
+              <div className="auth-brand-mark" aria-hidden="true">S</div>
+              <span className="auth-brand-wordmark">Syncra</span>
+            </div>
+            <p className="auth-mobile-tagline">
+              Tasks, chat, and team roles in one calm workspace.
+            </p>
+          </div>
+
+          <div className="auth-header">
+            <h1 className="auth-title">
+              {mode === 'login' ? 'Welcome back' : 'Create an account'}
+            </h1>
+            <p className="auth-subtitle">
+              {mode === 'login'
+                ? 'Sign in to your Syncra workspace'
+                : 'Start collaborating with your team'}
+            </p>
+          </div>
+
+          {isInviteRedirect && (
+            <p className="auth-invite-banner">
+              Sign in or create an account to accept your workspace invite
+            </p>
+          )}
+
+          {/* Mode tabs */}
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+            {(['login', 'register'] as Mode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => switchMode(m)}
+                className={`auth-tab${mode === m ? ' active' : ''}`}
+              >
+                {m === 'login' ? 'Sign in' : 'Register'}
+              </button>
+            ))}
+          </div>
+
+          {/* Form */}
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="auth-fields">
+              {mode === 'register' && (
+                <AuthInput
+                  id="displayName"
+                  label="Full name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Alex Johnson"
+                  disabled={loading}
+                  error={errors.displayName}
+                  {...field('displayName')}
+                />
+              )}
+
+              <AuthInput
+                id="email"
+                label="Email address"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                disabled={loading}
+                error={errors.email}
+                {...field('email')}
+              />
+
+              <AuthInput
+                id="password"
+                label="Password"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter your password'}
+                showToggle
+                capsLock={capsLockOn}
+                onCapsLockChange={setCapsLockOn}
+                disabled={loading}
+                error={errors.password}
+                {...field('password')}
+              />
+            </div>
+
+            {errors.global && (
+              <div className="auth-global-error">
+                <AlertCircle size={13} style={{ flexShrink: 0, marginTop: '0.125rem' }} />
+                {errors.global}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-full auth-submit"
+              disabled={loading}
+            >
+              {loading ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <>
+                  <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
+                  <ArrowRight size={14} strokeWidth={2} />
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+      </main>
     </div>
   )
 }
