@@ -225,8 +225,11 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     }
   }, [tagsOpen])
 
-  // ── Copy link state ───────────────────────────────────────────────────
+  // ── Copy link & Delete dialog state ───────────────────────────────────
   const [copied, setCopied] = useState(false)
+  const [deleteDialog, setDeleteDialog] = useState<'confirm' | 'unauthorized' | null>(null)
+  const [deletingTask, setDeletingTask] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   // ── Derived values ────────────────────────────────────────────────────
   const taskId = task.id
@@ -234,6 +237,12 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
   const taskCode = formatTaskCode(task, taskProject)
   const completedSubtasks = subtasks.filter((s) => s.done).length
   const subtaskProgress = subtasks.length > 0 ? Math.round((completedSubtasks / subtasks.length) * 100) : 0
+  const actorRole = tenant?.role
+  const canDeleteTask =
+    actorRole === 'OWNER' ||
+    actorRole === 'ADMIN' ||
+    actorRole === 'MANAGER' ||
+    (Boolean(currentUser?.id) && task.reporterId === currentUser?.id)
 
   // ── Fetch workspace members for member picker ─────────────────────────
   useEffect(() => {
@@ -286,6 +295,9 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
         createdAt: task.createdAt,
       })
     )
+    setDeleteDialog(null)
+    setDeleteError(null)
+    setDeletingTask(false)
   }, [task.id, task.updatedAt, task.labels, getSubtasks, getComments])
 
   // ── Close popovers on outside click ──────────────────────────────────
@@ -314,7 +326,12 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (statusOpen || priorityOpen || assigneeOpen || dueDateOpen || tagsOpen) {
+        if (deleteDialog) {
+          if (!deletingTask) {
+            setDeleteDialog(null)
+            setDeleteError(null)
+          }
+        } else if (statusOpen || priorityOpen || assigneeOpen || dueDateOpen || tagsOpen) {
           setStatusOpen(false)
           setPriorityOpen(false)
           setAssigneeOpen(false)
@@ -333,7 +350,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [statusOpen, priorityOpen, assigneeOpen, dueDateOpen, tagsOpen, editingTitle, editingDesc, onClose, task])
+  }, [statusOpen, priorityOpen, assigneeOpen, dueDateOpen, tagsOpen, editingTitle, editingDesc, deleteDialog, deletingTask, onClose, task])
 
   // ── Auto-scroll comments to bottom on new item ────────────────────────
   useEffect(() => {
@@ -522,10 +539,27 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     })
   }
 
-  const handleDeleteTask = async () => {
-    if (window.confirm('Are you sure you want to delete this task?')) {
+  const handleDeleteButtonClick = () => {
+    setDeleteError(null)
+    if (!canDeleteTask) {
+      setDeleteDialog('unauthorized')
+      return
+    }
+    setDeleteDialog('confirm')
+  }
+
+  const confirmDeleteTask = async () => {
+    setDeletingTask(true)
+    setDeleteError(null)
+    try {
       await deleteTask(taskId, task.columnId)
+      setDeleteDialog(null)
       onClose()
+    } catch (e: any) {
+      const msg = e?.response?.data?.error ?? e?.message ?? 'Failed to delete task'
+      setDeleteError(typeof msg === 'string' ? msg : 'Failed to delete task')
+    } finally {
+      setDeletingTask(false)
     }
   }
 
@@ -570,10 +604,15 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
 
             <button
               type="button"
-              className="tdd-icon-btn danger"
-              onClick={handleDeleteTask}
-              title="Delete task"
-              aria-label="Delete task"
+              className={`tdd-icon-btn${canDeleteTask ? ' danger' : ''}`}
+              onClick={handleDeleteButtonClick}
+              title={
+                canDeleteTask
+                  ? 'Delete task'
+                  : 'Only the task creator, Managers, Admins, or the Owner can delete this task'
+              }
+              aria-label={canDeleteTask ? 'Delete task' : 'Delete task (not authorized)'}
+              style={!canDeleteTask ? { opacity: 0.5 } : undefined}
             >
               <Trash2 size={13} strokeWidth={1.75} />
             </button>
@@ -1188,6 +1227,137 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
           </div>
         </div>
       </aside>
+
+      {/* Permission / Delete confirmation modal */}
+      {deleteDialog && (
+        <>
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'var(--scrim-backdrop)',
+              zIndex: 1100,
+              backdropFilter: 'blur(3px)',
+            }}
+            onClick={() => {
+              if (!deletingTask) {
+                setDeleteDialog(null)
+                setDeleteError(null)
+              }
+            }}
+          />
+          <div
+            className="modal"
+            style={{ zIndex: 1101, maxWidth: '25rem' }}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="tdd-delete-modal-title"
+          >
+            <div className="modal-header">
+              <span id="tdd-delete-modal-title" className="modal-title">
+                {deleteDialog === 'unauthorized' ? 'Not Authorized' : 'Delete Task'}
+              </span>
+              <button
+                type="button"
+                className="modal-close"
+                disabled={deletingTask}
+                onClick={() => {
+                  setDeleteDialog(null)
+                  setDeleteError(null)
+                }}
+              >
+                <X size={14} strokeWidth={2} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {deleteDialog === 'unauthorized' ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '0.625rem',
+                    padding: '0.625rem 0.75rem',
+                    borderRadius: '0.5rem',
+                    background: 'var(--surface-1)',
+                    border: '1px solid var(--border-card)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.875rem',
+                    lineHeight: 1.55,
+                  }}
+                >
+                  <AlertCircle size={16} strokeWidth={2} style={{ color: 'var(--warning)', flexShrink: 0, marginTop: '0.125rem' }} />
+                  <span>
+                    Not authorized — only the task creator, Managers, Admins, or the Owner can delete this task.
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
+                    Delete <strong style={{ color: 'var(--text-primary)' }}>{taskCode} · {title}</strong>? This action cannot be undone.
+                  </p>
+                  {deleteError && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.5rem',
+                        padding: '0.5rem 0.75rem',
+                        borderRadius: '0.5rem',
+                        background: 'rgba(239, 68, 68, 0.1)',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        color: 'var(--error)',
+                        fontSize: '0.8125rem',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <AlertCircle size={14} strokeWidth={2} style={{ flexShrink: 0, marginTop: '0.125rem' }} />
+                      <span>{deleteError}</span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="modal-footer">
+              {deleteDialog === 'unauthorized' ? (
+                <button
+                  type="button"
+                  className="modal-btn secondary"
+                  onClick={() => {
+                    setDeleteDialog(null)
+                    setDeleteError(null)
+                  }}
+                >
+                  Close
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="modal-btn secondary"
+                    disabled={deletingTask}
+                    onClick={() => {
+                      setDeleteDialog(null)
+                      setDeleteError(null)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-btn"
+                    disabled={deletingTask}
+                    onClick={confirmDeleteTask}
+                    style={{ background: 'var(--error)', color: '#fff' }}
+                  >
+                    <Trash2 size={13} strokeWidth={2} />
+                    {deletingTask ? 'Deleting…' : 'Delete Task'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </>
   )
 }

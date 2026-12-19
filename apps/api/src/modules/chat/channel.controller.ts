@@ -168,6 +168,8 @@ export class ChannelController {
 
       const member = await ChannelService.addMember(channelId, targetUserId);
 
+      SocketService.joinUserToChannel(targetUserId, channelId);
+
       SocketService.broadcastToWorkspace(actorWorkspaceId, SOCKET_EVENTS.CHANNEL_UPDATED, {
         actorId: req.user!.userId,
         data: { type: "member_added", channelId, userId: targetUserId },
@@ -207,6 +209,14 @@ export class ChannelController {
       const workspaceId = req.user!.workspaceId!;
 
       const dm = await ChannelService.findOrCreateDM(workspaceId, userId, parsed.data);
+
+      SocketService.joinUserToChannel(userId, dm.id);
+      SocketService.joinUserToChannel(parsed.data.targetUserId, dm.id);
+
+      // Deliver DM creation strictly to both participants via sendToUser (never broadcastToWorkspace)
+      SocketService.sendToUser(userId, SOCKET_EVENTS.CHANNEL_CREATED, { data: dm });
+      SocketService.sendToUser(parsed.data.targetUserId, SOCKET_EVENTS.CHANNEL_CREATED, { data: dm });
+
       res.status(200).json({ success: true, data: dm });
     } catch (error: any) {
       res.status(400).json({ success: false, error: error.message });

@@ -702,10 +702,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
       } catch {/* never crash the store from a socket event */}
     })
 
-    socket.on('channel:created', (payload: { data: Channel }) => {
+    socket.on('channel:created', (payload: { data?: Channel } | Channel) => {
+      const ch = (
+        payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload
+      ) as Channel | undefined
+      if (!ch?.id) return
+
+      if (socket.connected) {
+        socket.emit('channel:join', ch.id)
+      }
+
       set((s) => {
-        if (s.channels.some((c) => c.id === payload.data.id)) return s
-        return { channels: [...s.channels, payload.data] }
+        if (s.channels.some((c) => c.id === ch.id)) return s
+        return { channels: [...s.channels, ch] }
       })
     })
 

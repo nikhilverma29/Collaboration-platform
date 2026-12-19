@@ -800,8 +800,12 @@ export function TasksPage() {
     }
   }, [searchParams, columns, setSearchParams])
 
-  // Load projects on mount
-  useEffect(() => { fetchProjects(); return () => setLabel(null) }, [])
+  // Load projects & subscribe to realtime task sync on mount
+  useEffect(() => {
+    fetchProjects()
+    useTaskStore.getState().connectRealtime()
+    return () => setLabel(null)
+  }, [])
 
   // Auto-select first project if no project is active and no taskId is pending
   useEffect(() => {

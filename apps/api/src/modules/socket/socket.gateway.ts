@@ -55,10 +55,31 @@ export class SocketGateway {
         console.error(`[Socket.io] Failed to preload channel rooms for user ${userId}:`, err);
       }
 
-      // 3. Dynamic Channel Join Listener
-      socket.on("channel:join", (channelId: string) => {
-        if (typeof channelId === "string" && channelId.trim()) {
-          socket.join(`channel:${channelId.trim()}`);
+      // 3. Dynamic Channel Join Listener (verify authorization per ADR-004)
+      socket.on("channel:join", async (channelId: string) => {
+        if (typeof channelId !== "string") return;
+        const cleanId = channelId.trim();
+        if (!cleanId) return;
+
+        try {
+          const allowed = await prisma.channel.findFirst({
+            where: {
+              id: cleanId,
+              workspaceId,
+              isArchived: false,
+              OR: [
+                { type: "PUBLIC" },
+                { members: { some: { userId } } },
+              ],
+            },
+            select: { id: true },
+          });
+
+          if (allowed) {
+            socket.join(`channel:${cleanId}`);
+          }
+        } catch (err) {
+          console.error(`[Socket.io] Failed to verify channel:join ${cleanId} for user ${userId}:`, err);
         }
       });
 

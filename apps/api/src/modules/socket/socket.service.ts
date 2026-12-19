@@ -99,5 +99,14 @@ export class SocketService {
     if (!this.io) return;
     this.io.to(`user:${userId}`).emit(event, data);
   }
+
+  /**
+   * Join all active sockets of a user into a specific channel room.
+   * Ensures new DM or private-channel participants receive realtime events immediately.
+   */
+  static joinUserToChannel(userId: string, channelId: string) {
+    if (!this.io) return;
+    this.io.in(`user:${userId}`).socketsJoin(`channel:${channelId}`);
+  }
 }
 

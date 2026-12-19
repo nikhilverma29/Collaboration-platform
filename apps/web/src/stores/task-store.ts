@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { projectsApi, tasksApi, boardsApi, subtasksApi, commentsApi } from '@/lib/tasks-api'
+import { getSocket, connectSocket } from '@/lib/socket'
 import type { Project, Task, Board, Column, TaskStatus, CreateTaskInput, UpdateTaskInput } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -83,6 +84,7 @@ interface TaskState {
   commentsByTask:   Record<string, TaskComment[]>
 
   // Actions
+  connectRealtime:  () => void
   fetchProjects:    () => Promise<void>
   setActiveProject: (projectId: string) => Promise<void>
   fetchTasks:       (projectId: string, filters?: { assigneeId?: string; priority?: string; status?: string }) => Promise<void>
@@ -123,6 +125,24 @@ function groupByColumn(tasks: Task[]): Record<string, Task[]> {
   return map
 }
 
+function upsertTaskInColumns(
+  tasksByColumn: Record<string, Task[]>,
+  task: Task
+): Record<string, Task[]> {
+  const next: Record<string, Task[]> = {}
+  for (const [colId, list] of Object.entries(tasksByColumn)) {
+    const filtered = list.filter((t) => t.id !== task.id)
+    next[colId] =
+      colId === task.columnId
+        ? [...filtered, task].sort((a, b) => a.position - b.position)
+        : filtered
+  }
+  if (!next[task.columnId]) {
+    next[task.columnId] = [task]
+  }
+  return next
+}
+
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
@@ -144,6 +164,70 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   subtasksByTask:  {},
   commentsByTask:  {},
+
+  // ── Realtime ──────────────────────────────────────────────────────────────
+
+  connectRealtime: () => {
+    const socket = getSocket()
+    connectSocket()
+
+    socket.off('task:created')
+    socket.off('task:updated')
+    socket.off('task:moved')
+    socket.off('task:deleted')
+
+    socket.on('task:created', (payload: any) => {
+      const task = (payload?.data ?? payload) as Task | undefined
+      if (!task?.id || !task.columnId) return
+      if (task.projectId !== get().activeProjectId) return
+
+      set((s) => {
+        const existing = s.tasksByColumn[task.columnId] ?? []
+        if (existing.some((t) => t.id === task.id)) return s
+        return {
+          tasksByColumn: {
+            ...s.tasksByColumn,
+            [task.columnId]: [...existing, task].sort((a, b) => a.position - b.position),
+          },
+        }
+      })
+    })
+
+    const handleTaskUpsert = (payload: any) => {
+      const task = (payload?.data ?? payload) as Task | undefined
+      if (!task?.id || !task.columnId) return
+      if (task.projectId !== get().activeProjectId) return
+
+      set((s) => ({
+        tasksByColumn: upsertTaskInColumns(s.tasksByColumn, task),
+        selectedTask: s.selectedTask?.id === task.id ? task : s.selectedTask,
+      }))
+    }
+
+    socket.on('task:updated', handleTaskUpsert)
+    socket.on('task:moved', handleTaskUpsert)
+
+    socket.on('task:deleted', (payload: any) => {
+      const raw = payload?.data ?? payload
+      const targetId: string | undefined = raw?.taskId ?? raw?.id
+      if (!targetId) return
+
+      set((s) => {
+        let found = s.selectedTask?.id === targetId
+        const next: Record<string, Task[]> = {}
+        for (const [colId, list] of Object.entries(s.tasksByColumn)) {
+          const filtered = list.filter((t) => t.id !== targetId)
+          if (filtered.length !== list.length) found = true
+          next[colId] = filtered
+        }
+        if (!found) return s
+        return {
+          tasksByColumn: next,
+          selectedTask: s.selectedTask?.id === targetId ? null : s.selectedTask,
+        }
+      })
+    })
+  },
 
   // ── Projects ──────────────────────────────────────────────────────────────
 
@@ -217,12 +301,16 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   createTask: async (data) => {
     const task = await tasksApi.create(data)
-    set((s) => ({
-      tasksByColumn: {
-        ...s.tasksByColumn,
-        [task.columnId]: [...(s.tasksByColumn[task.columnId] ?? []), task].sort((a, b) => a.position - b.position),
-      },
-    }))
+    set((s) => {
+      const colList = s.tasksByColumn[task.columnId] ?? []
+      if (colList.some((t) => t.id === task.id)) return s
+      return {
+        tasksByColumn: {
+          ...s.tasksByColumn,
+          [task.columnId]: [...colList, task].sort((a, b) => a.position - b.position),
+        },
+      }
+    })
     return task
   },
 
@@ -309,14 +397,23 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   deleteTask: async (taskId, columnId) => {
+    const prevTasksByColumn = get().tasksByColumn
+    const prevSelectedTask = get().selectedTask
     set((s) => ({
       tasksByColumn: {
         ...s.tasksByColumn,
         [columnId]: (s.tasksByColumn[columnId] ?? []).filter((t) => t.id !== taskId),
       },
-      selectedTask: s.selectedTask?.id === taskId ? null : s.selectedTask,
     }))
-    await tasksApi.delete(taskId)
+    try {
+      await tasksApi.delete(taskId)
+      set((s) => ({
+        selectedTask: s.selectedTask?.id === taskId ? null : s.selectedTask,
+      }))
+    } catch (err) {
+      set({ tasksByColumn: prevTasksByColumn, selectedTask: prevSelectedTask })
+      throw err
+    }
   },
 
   selectTask: (task) => set({ selectedTask: task }),
