@@ -3,6 +3,7 @@ import { RequireAuth } from './require-auth'
 import { RequireWorkspace } from './require-workspace'
 import LoginPage from '@/pages/login'
 import WorkspaceSelectPage from '@/pages/workspace-select'
+import JoinWorkspacePage from '@/pages/join-workspace'
 import { WorkspaceLayout, DashboardPage, NotFoundPage } from '@/pages/workspace'
 import { TasksPage }    from '@/pages/workspace/tasks'
 import { ChatPage }     from '@/pages/workspace/chat'
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       { path: 'workspace-select', element: <WorkspaceSelectPage /> },
+      { path: 'join/:inviteCode', element: <JoinWorkspacePage /> },
       {
         element: <RequireWorkspace />,
         children: [

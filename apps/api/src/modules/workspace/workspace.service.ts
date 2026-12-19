@@ -41,11 +41,13 @@ export class WorkspaceService {
   
   /**
    * Allows a user to join a workspace using an invite code.
-   * New members default to the EMPLOYEE role.
+   * New members default to the EMPLOYEE role and are automatically added to
+   * all active (non-archived) PUBLIC channels in that workspace.
    */
   static async joinWorkspace(userId: string, data: JoinWorkspaceInput) {
+    const code = data.inviteCode.trim();
     const workspace = await prisma.workspace.findUnique({
-      where: { inviteCode: data.inviteCode }
+      where: { inviteCode: code }
     });
     
     if (!workspace) {
@@ -66,16 +68,34 @@ export class WorkspaceService {
       throw new Error("You are already a member of this workspace");
     }
     
-    // Create membership as EMPLOYEE
-    const membership = await prisma.workspaceMember.create({
-      data: {
-        workspaceId: workspace.id,
-        userId: userId,
-        role: "EMPLOYEE"
+    // Create workspace membership as EMPLOYEE and join all active PUBLIC channels atomically
+    return await prisma.$transaction(async (tx) => {
+      const membership = await tx.workspaceMember.create({
+        data: {
+          workspaceId: workspace.id,
+          userId: userId,
+          role: "EMPLOYEE"
+        }
+      });
+
+      const publicChannels = await tx.channel.findMany({
+        where: {
+          workspaceId: workspace.id,
+          type: "PUBLIC",
+          isArchived: false
+        },
+        select: { id: true }
+      });
+
+      if (publicChannels.length > 0) {
+        await tx.channelMember.createMany({
+          data: publicChannels.map((c) => ({ channelId: c.id, userId })),
+          skipDuplicates: true
+        });
       }
+
+      return { workspace, membership };
     });
-    
-    return { workspace, membership };
   }
   
   /**

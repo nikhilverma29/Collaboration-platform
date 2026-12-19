@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import {
   User, Building2, Users, ChevronRight, Check,
   Loader2, AlertCircle, Copy, CheckCheck, Trash2,
-  Shield, Crown, Eye, X,
+  Shield, Crown, Eye, X, Link2,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
 import { userApi, workspaceSettingsApi } from '@/lib/settings-api'
@@ -207,13 +207,112 @@ function ProfileSection() {
 // Section: Workspace
 // ---------------------------------------------------------------------------
 
+function InviteShareCard() {
+  const { tenant } = useAuthStore()
+  const inviteCode = tenant?.workspace?.inviteCode ?? ''
+  const inviteLink = inviteCode && typeof window !== 'undefined'
+    ? `${window.location.origin}/join/${inviteCode}`
+    : ''
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [copiedCode, setCopiedCode] = useState(false)
+
+  const copyInviteLink = () => {
+    if (!inviteLink) return
+    navigator.clipboard.writeText(inviteLink)
+    setCopiedLink(true)
+    setTimeout(() => setCopiedLink(false), 2000)
+  }
+
+  const copyInviteCode = () => {
+    if (!inviteCode) return
+    navigator.clipboard.writeText(inviteCode)
+    setCopiedCode(true)
+    setTimeout(() => setCopiedCode(false), 2000)
+  }
+
+  return (
+    <div className="settings-card">
+      <div className="settings-card-header">
+        <h3 className="settings-card-title">Invite Teammates</h3>
+        <p className="settings-card-desc">
+          Share this link or code with teammates. Opening the link lets them sign in or register and join automatically.
+        </p>
+      </div>
+      <div className="settings-card-body">
+        <div className="settings-field">
+          <label className="settings-label">Invite Link</label>
+          <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
+            <div
+              title={inviteLink || undefined}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: '0.625rem 0.875rem',
+                background: 'var(--surface-1)',
+                border: '1px solid var(--border-zone)',
+                borderRadius: '0.4375rem',
+                fontFamily: 'monospace',
+                fontSize: '0.8125rem',
+                color: 'var(--text-primary)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {inviteLink || '—'}
+            </div>
+            <button
+              className="settings-btn primary"
+              onClick={copyInviteLink}
+              disabled={!inviteLink}
+              style={{ flexShrink: 0, minWidth: '6.75rem' }}
+            >
+              {copiedLink ? <CheckCheck size={13} strokeWidth={2.5} /> : <Link2 size={13} strokeWidth={1.75} />}
+              {copiedLink ? 'Copied!' : 'Copy Link'}
+            </button>
+          </div>
+        </div>
+
+        <div className="settings-field">
+          <label className="settings-label">Invite Code</label>
+          <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
+            <div style={{
+              flex: 1,
+              minWidth: 0,
+              padding: '0.625rem 0.875rem',
+              background: 'var(--surface-1)',
+              border: '1px solid var(--border-zone)',
+              borderRadius: '0.4375rem',
+              fontFamily: 'monospace',
+              fontSize: '1rem',
+              fontWeight: 700,
+              letterSpacing: '0.15em',
+              color: 'var(--accent-brand)',
+            }}>
+              {inviteCode || '—'}
+            </div>
+            <button
+              className="settings-btn secondary"
+              onClick={copyInviteCode}
+              disabled={!inviteCode}
+              style={{ flexShrink: 0, minWidth: '6.75rem' }}
+            >
+              {copiedCode ? <CheckCheck size={13} strokeWidth={2.5} style={{ color: 'var(--success)' }} /> : <Copy size={13} strokeWidth={1.75} />}
+              {copiedCode ? 'Copied!' : 'Copy Code'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function WorkspaceSection() {
   const { tenant, setTenant } = useAuthStore()
   const workspace = tenant?.workspace
   const [name,    setName]   = useState(workspace?.name ?? '')
   const [saving,  setSaving]  = useState(false)
   const [status,  setStatus]  = useState<{ type: 'success'|'error'; msg: string } | null>(null)
-  const [copied,  setCopied]  = useState(false)
 
   const save = async () => {
     if (!name.trim() || !workspace) return
@@ -227,13 +326,6 @@ function WorkspaceSection() {
     } catch (e: any) {
       setStatus({ type: 'error', msg: e?.response?.data?.error ?? 'Failed to update workspace' })
     } finally { setSaving(false) }
-  }
-
-  const copyInviteCode = () => {
-    if (!workspace?.inviteCode) return
-    navigator.clipboard.writeText(workspace.inviteCode)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
   }
 
   return (
@@ -270,33 +362,7 @@ function WorkspaceSection() {
         </div>
       </div>
 
-      {/* Invite code */}
-      <div className="settings-card">
-        <div className="settings-card-header">
-          <h3 className="settings-card-title">Invite Code</h3>
-          <p className="settings-card-desc">Share this code with people you want to invite. They can join from the workspace select screen.</p>
-        </div>
-        <div className="settings-card-body">
-          <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
-            <div style={{
-              flex: 1, padding: '0.625rem 0.875rem',
-              background: 'var(--surface-1)', border: '1px solid var(--border-zone)',
-              borderRadius: '0.4375rem', fontFamily: 'monospace', fontSize: '1rem',
-              fontWeight: 700, letterSpacing: '0.15em', color: 'var(--accent-brand)',
-            }}>
-              {workspace?.inviteCode ?? '—'}
-            </div>
-            <button
-              className="settings-btn secondary"
-              onClick={copyInviteCode}
-              style={{ flexShrink: 0, minWidth: '5.5rem' }}
-            >
-              {copied ? <CheckCheck size={13} strokeWidth={2.5} style={{ color: 'var(--success)' }} /> : <Copy size={13} strokeWidth={1.75} />}
-              {copied ? 'Copied!' : 'Copy'}
-            </button>
-          </div>
-        </div>
-      </div>
+      <InviteShareCard />
     </div>
   )
 }
@@ -343,6 +409,7 @@ function MembersSection() {
 
   return (
     <div className="settings-sections">
+      <InviteShareCard />
       <div className="settings-card">
         <div className="settings-card-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

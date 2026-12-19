@@ -10,11 +10,44 @@ import {
   User,
   LogOut,
   AlertCircle,
+  UserPlus,
 } from 'lucide-react'
 import api from '@/lib/api'
 import { ThemeSelector } from '@/components/theme-selector'
 import { useAuthStore } from '@/stores/auth-store'
 import type { ApiSuccess, Workspace, WorkspaceMembership, WorkspaceRole } from '@/types'
+
+function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+
+  const extractFromPath = (path: string) => {
+    const match = path.match(/\/join\/([^/?#]+)/i)
+    if (!match?.[1]) return ''
+    try {
+      return decodeURIComponent(match[1]).trim()
+    } catch {
+      return match[1].trim()
+    }
+  }
+
+  if (trimmed.includes('://')) {
+    try {
+      const url = new URL(trimmed)
+      const extracted = extractFromPath(url.pathname)
+      if (extracted) return extracted
+    } catch {
+      // fall through
+    }
+  }
+
+  if (trimmed.includes('/join/')) {
+    const extracted = extractFromPath(trimmed)
+    if (extracted) return extracted
+  }
+
+  return trimmed
+}
 
 // ---------------------------------------------------------------------------
 // Role icons + labels
@@ -183,6 +216,10 @@ export default function WorkspaceSelectPage() {
   const [createName, setCreateName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [createLoading, setCreateLoading] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const [inviteInput, setInviteInput] = useState('')
+  const [joinError, setJoinError] = useState<string | null>(null)
+  const [joinLoading, setJoinLoading] = useState(false)
 
   // Fetch memberships on mount if not already loaded
   useEffect(() => {
@@ -209,18 +246,30 @@ export default function WorkspaceSelectPage() {
     return () => { cancelled = true }
   }, [])
 
-  async function handleSelect(workspace: Workspace) {
+  async function handleSelect(workspace: Workspace, explicitMembership?: WorkspaceMembership) {
     setLoadingWorkspace(workspace.id)
     try {
       await api.post(`/workspaces/${workspace.id}/switch`)
-      // Hydrate tenant context from the memberships we already have
-      const membership = memberships.find((m) => m.workspace.id === workspace.id)
+      // Use explicit fresh membership when called right after create/join to avoid stale state closure
+      const membership =
+        explicitMembership ?? memberships.find((m) => m.workspace.id === workspace.id)
       if (membership) {
         setTenant({
           workspaceId: workspace.id,
           role: membership.role,
-          workspace,
+          workspace: membership.workspace,
         })
+      } else {
+        const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
+        setMemberships(wsRes.data.data)
+        const fresh = wsRes.data.data.find((m) => m.workspace.id === workspace.id)
+        if (fresh) {
+          setTenant({
+            workspaceId: workspace.id,
+            role: fresh.role,
+            workspace: fresh.workspace,
+          })
+        }
       }
       navigate('/workspace/dashboard', { replace: true })
     } catch {
@@ -243,10 +292,11 @@ export default function WorkspaceSelectPage() {
         name: createName.trim(),
         slug: createName.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
       })
-      // Refresh memberships
+      // Refresh memberships and pass fresh membership explicitly
       const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
       setMemberships(wsRes.data.data)
-      await handleSelect(res.data.data)
+      const createdMembership = wsRes.data.data.find((m) => m.workspace.id === res.data.data.id)
+      await handleSelect(createdMembership?.workspace ?? res.data.data, createdMembership)
     } catch (err: any) {
       const msg =
         err?.response?.data?.error?.message ??
@@ -255,6 +305,59 @@ export default function WorkspaceSelectPage() {
       setCreateError(typeof msg === 'string' ? msg : 'Failed to create workspace')
     } finally {
       setCreateLoading(false)
+    }
+  }
+
+  async function handleJoin(e: React.FormEvent) {
+    e.preventDefault()
+    const inviteCode = extractInviteCode(inviteInput)
+    if (!inviteCode) {
+      setJoinError('Invite code or link is required')
+      return
+    }
+
+    setJoinLoading(true)
+    setJoinError(null)
+
+    try {
+      const res = await api.post<ApiSuccess<{ workspace: Workspace }>>('/workspaces/join', {
+        inviteCode,
+      })
+      const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
+      setMemberships(wsRes.data.data)
+      const joinedWs = res.data.data?.workspace
+      const matched =
+        wsRes.data.data.find((m) => m.workspace.id === joinedWs?.id) ??
+        wsRes.data.data.find((m) => m.workspace.inviteCode === inviteCode)
+      if (!matched) {
+        setJoinError('Joined workspace could not be loaded. Try selecting it below.')
+        return
+      }
+      await handleSelect(matched.workspace, matched)
+    } catch (err: any) {
+      const rawMsg =
+        err?.response?.data?.error?.message ??
+        err?.response?.data?.error ??
+        'Failed to join workspace'
+      const msg = typeof rawMsg === 'string' ? rawMsg : 'Failed to join workspace'
+
+      if (msg.toLowerCase().includes('already a member')) {
+        try {
+          const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
+          setMemberships(wsRes.data.data)
+          const matched = wsRes.data.data.find((m) => m.workspace.inviteCode === inviteCode)
+          if (matched) {
+            await handleSelect(matched.workspace, matched)
+            return
+          }
+        } catch {
+          // Fall through to showing error message
+        }
+      }
+
+      setJoinError(msg)
+    } finally {
+      setJoinLoading(false)
     }
   }
 
@@ -394,7 +497,7 @@ export default function WorkspaceSelectPage() {
         )}
 
         {/* No workspaces */}
-        {!isLoading && !fetchError && memberships.length === 0 && !creating && (
+        {!isLoading && !fetchError && memberships.length === 0 && !creating && !joining && (
           <div
             style={{
               textAlign: 'center',
@@ -407,7 +510,7 @@ export default function WorkspaceSelectPage() {
           </div>
         )}
 
-        {/* Create workspace */}
+        {/* Create or Join workspace */}
         {creating ? (
           <form
             onSubmit={handleCreate}
@@ -468,15 +571,95 @@ export default function WorkspaceSelectPage() {
               </button>
             </div>
           </form>
-        ) : (
-          <button
-            className="btn btn-secondary btn-full"
-            onClick={() => setCreating(true)}
-            style={{ gap: '0.5rem' }}
+        ) : joining ? (
+          <form
+            onSubmit={handleJoin}
+            style={{
+              background: 'var(--surface-card)',
+              border: '1px solid var(--border-card)',
+              borderRadius: '0.75rem',
+              padding: '1.25rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.875rem',
+            }}
           >
-            <Plus size={15} strokeWidth={2} />
-            Create new workspace
-          </button>
+            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+              Join with invite code
+            </h2>
+
+            <div className="form-field">
+              <label className="form-label" htmlFor="ws-invite">Invite code or link</label>
+              <input
+                id="ws-invite"
+                type="text"
+                className={`form-input${joinError ? ' error' : ''}`}
+                placeholder="Paste invite code or /join/... link"
+                value={inviteInput}
+                onChange={(e) => {
+                  setInviteInput(e.target.value)
+                  setJoinError(null)
+                }}
+                disabled={joinLoading}
+                autoFocus
+              />
+              {joinError && (
+                <span className="form-error">
+                  <AlertCircle size={11} />
+                  {joinError}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => { setJoining(false); setInviteInput(''); setJoinError(null) }}
+                disabled={joinLoading}
+                style={{ flex: 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={joinLoading}
+                style={{ flex: 1 }}
+              >
+                {joinLoading ? <Loader2 size={14} className="animate-spin" /> : 'Join workspace'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div style={{ display: 'flex', gap: '0.625rem', flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                setJoining(false)
+                setInviteInput('')
+                setJoinError(null)
+                setCreating(true)
+              }}
+              style={{ flex: '1 1 11rem', gap: '0.5rem' }}
+            >
+              <Plus size={15} strokeWidth={2} />
+              Create new workspace
+            </button>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                setCreating(false)
+                setCreateName('')
+                setCreateError(null)
+                setJoining(true)
+              }}
+              style={{ flex: '1 1 11rem', gap: '0.5rem' }}
+            >
+              <UserPlus size={15} strokeWidth={2} />
+              Join with invite code
+            </button>
+          </div>
         )}
 
         {/* Logout */}

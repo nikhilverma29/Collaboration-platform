@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, ArrowRight, Loader2, AlertCircle } from 'lucide-react'
 import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
@@ -28,6 +28,30 @@ interface FieldError {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function getSafeRedirectPath(state: unknown): string {
+  if (!state || typeof state !== 'object' || !('from' in state)) {
+    return '/workspace-select'
+  }
+  const from = (state as { from?: { pathname?: unknown; search?: unknown; hash?: unknown } }).from
+  if (!from || typeof from !== 'object' || typeof from.pathname !== 'string') {
+    return '/workspace-select'
+  }
+  const pathname = from.pathname
+  if (!pathname.startsWith('/') || pathname.startsWith('//') || pathname.startsWith('/\\')) {
+    return '/workspace-select'
+  }
+  if (pathname === '/login' || pathname.startsWith('/login/')) {
+    return '/workspace-select'
+  }
+  const search = typeof from.search === 'string' && from.search.startsWith('?') ? from.search : ''
+  const hash = typeof from.hash === 'string' && from.hash.startsWith('#') ? from.hash : ''
+  const target = `${pathname}${search}${hash}`
+  if (/^\/[\\/]|[\r\n]/.test(target)) {
+    return '/workspace-select'
+  }
+  return target
+}
 
 function validate(mode: Mode, form: FormState): FieldError {
   const errors: FieldError = {}
@@ -140,7 +164,10 @@ function FloatingInput({
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { setUser, setMemberships } = useAuthStore()
+  const redirectTo = getSafeRedirectPath(location.state)
+  const isInviteRedirect = redirectTo.startsWith('/join/')
 
   const [mode, setMode] = useState<Mode>('login')
   const [form, setForm] = useState<FormState>({ displayName: '', email: '', password: '' })
@@ -200,7 +227,7 @@ export default function LoginPage() {
         // Non-fatal — workspace select page will retry
       }
 
-      navigate('/workspace-select', { replace: true })
+      navigate(redirectTo, { replace: true })
     } catch (err: any) {
       const msg =
         err?.response?.data?.error?.message ??
@@ -294,6 +321,24 @@ export default function LoginPage() {
               : 'Start collaborating with your team'}
           </p>
         </div>
+
+        {isInviteRedirect && (
+          <p
+            style={{
+              fontSize: '0.75rem',
+              color: 'var(--text-secondary)',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '0.4375rem',
+              padding: '0.5rem 0.625rem',
+              marginBottom: '0.875rem',
+              textAlign: 'center',
+              lineHeight: 1.45,
+            }}
+          >
+            Sign in or create an account to accept your workspace invite
+          </p>
+        )}
 
         {/* Mode tabs */}
         <div
