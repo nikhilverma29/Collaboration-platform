@@ -200,11 +200,11 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
 
   if (resolution === 'not_found' || !resolvedTask) {
     return (
-      <div className="task-unfurl-card" style={{ cursor: 'default', opacity: 0.85 }}>
-        <div className="task-unfurl-card-accent" style={{ background: 'var(--border-zone)' }} />
+      <div className="task-unfurl-card not-found" style={{ cursor: 'default' }}>
+        <div className="task-unfurl-card-accent" />
         <div className="task-unfurl-card-body">
           <div className="task-unfurl-card-top">
-            <span className="msg-task-badge-code invalid">
+            <span className="msg-task-badge-code not-found">
               {code.toUpperCase()}
             </span>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
@@ -780,6 +780,7 @@ function MessageBubble({
   onCreateTask,
   onOpenThread,
   linkedTask,
+  linkedTaskStatus,
   mentionNames = [],
   currentUserName,
 }: {
@@ -793,6 +794,7 @@ function MessageBubble({
   onCreateTask: (msg: ChatMessage) => void
   onOpenThread?: (parentId: string) => void
   linkedTask?: { id: string; title: string; code: string }
+  linkedTaskStatus?: TaskStatus
   mentionNames?: string[]
   currentUserName?: string | null
 }) {
@@ -886,7 +888,16 @@ function MessageBubble({
             onClick={() => navigate(`/workspace/tasks?taskId=${linkedTask.id}`)}
             title={`View task: ${linkedTask.title}`}
           >
-            <CheckSquare size={14} strokeWidth={1.75} style={{ color: 'var(--success)', flexShrink: 0 }} />
+            {linkedTaskStatus === 'DONE' ? (
+              <CheckSquare size={14} strokeWidth={1.75} style={{ color: 'var(--success)', flexShrink: 0 }} />
+            ) : linkedTaskStatus ? (
+              <span
+                className="msg-task-badge-dot"
+                style={{ background: (STATUS_CONFIG[linkedTaskStatus] ?? STATUS_CONFIG.TODO).color }}
+              />
+            ) : (
+              <CheckSquare size={13} strokeWidth={1.75} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+            )}
             <span className="msg-task-badge-code">{linkedTask.code}</span>
             <span className="msg-task-badge-title">
               {linkedTask.title.length > 40 ? `${linkedTask.title.slice(0, 40)}…` : linkedTask.title}
@@ -2045,13 +2056,13 @@ function ChatComposer({
             <button
               type="button"
               className={`chat-composer-action-btn${uploadingFile || pendingAttachment ? ' active' : ''}`}
-              title="Attach a file"
+              title="Attach file"
               aria-label="Attach file"
               disabled={sending || Boolean(uploadingFile)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Paperclip size={14} strokeWidth={1.75} />
+              <Paperclip size={16} strokeWidth={1.9} />
             </button>
 
             <div className="chat-composer-action-wrap">
@@ -2066,7 +2077,7 @@ function ChatComposer({
                   textareaRef.current?.focus()
                 }}
               >
-                <Smile size={14} strokeWidth={1.75} />
+                <Smile size={16} strokeWidth={1.9} />
               </button>
               {emojiPickerOpen && (
                 <div className="chat-emoji-picker" onMouseDown={(e) => e.preventDefault()}>
@@ -2090,23 +2101,23 @@ function ChatComposer({
             <button
               type="button"
               className={`chat-composer-action-btn${trigger?.kind === 'mention' ? ' active' : ''}`}
-              title="Mention a teammate (@)"
-              aria-label="Mention a teammate"
+              title="Mention teammate (@)"
+              aria-label="Mention teammate (@)"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insertAtCursor('@')}
             >
-              <AtSign size={14} strokeWidth={1.75} />
+              <AtSign size={16} strokeWidth={1.9} />
             </button>
 
             <button
               type="button"
               className={`chat-composer-action-btn${trigger?.kind === 'task' ? ' active' : ''}`}
-              title={`Reference a task (#${exampleCode})`}
-              aria-label={`Reference a task (#${exampleCode})`}
+              title={`Reference task (#${exampleCode})`}
+              aria-label={`Reference task (#${exampleCode})`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insertAtCursor('#')}
             >
-              <CheckSquare size={14} strokeWidth={1.75} />
+              <Hash size={16} strokeWidth={1.9} />
             </button>
           </div>
 
@@ -2217,7 +2228,10 @@ function MessageThread({
   channelName,
   onCreateTask,
   onOpenThread,
+  onEditTopic,
   linkedTasksByMsgId,
+  taskStatusById,
+  members,
   mentionNames,
   currentUserName,
 }: {
@@ -2225,7 +2239,10 @@ function MessageThread({
   channelName: string
   onCreateTask: (msg: ChatMessage) => void
   onOpenThread: (parentId: string) => void
+  onEditTopic: () => void
   linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
+  taskStatusById: Record<string, TaskStatus>
+  members: MentionCandidate[]
   mentionNames: string[]
   currentUserName?: string | null
 }) {
@@ -2354,32 +2371,67 @@ function MessageThread({
 
   const isDM = channel.type === 'DIRECT'
   const cleanName = channelName.replace(/^#+/, '')
-  const memberCountLabel = `${channel.members.length} ${channel.members.length === 1 ? 'member' : 'members'}`
+  const creatorName = useMemo(() => {
+    if (!channel.createdById) return null
+    return (
+      members.find((m) => m.id === channel.createdById)?.displayName ??
+      channel.members.find((cm) => cm.user.id === channel.createdById)?.user.displayName ??
+      null
+    )
+  }, [channel.createdById, channel.members, members])
+  const createdDateLabel = channel.createdAt
+    ? new Date(channel.createdAt).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : null
 
   return (
     <div className="chat-thread-stage">
       <div className="chat-thread" ref={scrollContainerRef} onScroll={handleThreadScroll}>
         <div className="chat-thread-inner">
           <div className="chat-channel-intro">
-            <div className="chat-channel-intro-icon">
-              {isDM ? (
-                <AtSign size={18} strokeWidth={1.75} />
-              ) : (
-                <ChannelIcon type={channel.type} size={18} />
-              )}
+            <div className="chat-channel-intro-header">
+              <div className="chat-channel-intro-icon">
+                {isDM ? (
+                  <AtSign size={16} strokeWidth={1.75} />
+                ) : (
+                  <ChannelIcon type={channel.type} size={16} />
+                )}
+              </div>
+              <div className="chat-channel-intro-title">
+                {isDM ? cleanName : `#${cleanName}`}
+              </div>
             </div>
-            <div className="chat-channel-intro-title">
-              {isDM ? cleanName : `#${cleanName}`}
-            </div>
-            <p className="chat-channel-intro-desc">
-              {isDM
-                ? `This is the beginning of your direct message history with ${cleanName}.`
-                : `This is the beginning of #${cleanName}.`}
-            </p>
-            <div className="chat-channel-intro-meta">
-              {!isDM && channel.description ? `${channel.description} · ` : ''}
-              {memberCountLabel}
-            </div>
+
+            {isDM ? (
+              <p className="chat-channel-intro-desc">
+                Direct messages with {cleanName} are private between you two.
+              </p>
+            ) : (
+              <>
+                {channel.description ? (
+                  <p className="chat-channel-intro-desc">{channel.description}</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="chat-channel-intro-add-desc"
+                    onClick={onEditTopic}
+                  >
+                    Add a description
+                  </button>
+                )}
+                {createdDateLabel && (
+                  <div className="chat-channel-intro-meta">
+                    {creatorName
+                      ? `Created by ${creatorName} on ${createdDateLabel}`
+                      : `Created on ${createdDateLabel}`}
+                  </div>
+                )}
+              </>
+            )}
+
             {msgs.length === 0 && (
               <p className="chat-thread-empty-note">
                 No messages yet — send a note below to kick things off.
@@ -2443,6 +2495,11 @@ function MessageThread({
                         onCreateTask={onCreateTask}
                         onOpenThread={onOpenThread}
                         linkedTask={linkedTasksByMsgId[msg.id]}
+                        linkedTaskStatus={
+                          linkedTasksByMsgId[msg.id]
+                            ? taskStatusById[linkedTasksByMsgId[msg.id].id]
+                            : undefined
+                        }
                         mentionNames={mentionNames}
                         currentUserName={currentUserName}
                       />
@@ -2487,6 +2544,7 @@ function ThreadPanel({
   onCreateTask,
   hasOpenModal,
   linkedTasksByMsgId,
+  taskStatusById,
   members,
   mentionNames,
   tasks,
@@ -2499,6 +2557,7 @@ function ThreadPanel({
   onCreateTask: (msg: ChatMessage) => void
   hasOpenModal: boolean
   linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
+  taskStatusById: Record<string, TaskStatus>
   members: MentionCandidate[]
   mentionNames: string[]
   tasks: TaskAutocompleteItem[]
@@ -2584,6 +2643,11 @@ function ThreadPanel({
               onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
               onCreateTask={onCreateTask}
               linkedTask={linkedTasksByMsgId[parentMsg.id]}
+              linkedTaskStatus={
+                linkedTasksByMsgId[parentMsg.id]
+                  ? taskStatusById[linkedTasksByMsgId[parentMsg.id].id]
+                  : undefined
+              }
               mentionNames={mentionNames}
               currentUserName={user?.displayName}
             />
@@ -2648,6 +2712,11 @@ function ThreadPanel({
                       onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
                       onCreateTask={onCreateTask}
                       linkedTask={linkedTasksByMsgId[reply.id]}
+                      linkedTaskStatus={
+                        linkedTasksByMsgId[reply.id]
+                          ? taskStatusById[linkedTasksByMsgId[reply.id].id]
+                          : undefined
+                      }
                       mentionNames={mentionNames}
                       currentUserName={user?.displayName}
                     />
@@ -2693,6 +2762,7 @@ export function ChatPage() {
   const closeThread = useChatStore((s) => s.closeThread)
   const showCreateChannel = useChatStore((s) => s.showCreateChannel)
   const setShowCreateChannel = useChatStore((s) => s.setShowCreateChannel)
+  const updateChannelDescription = useChatStore((s) => s.updateChannelDescription)
   const user = useAuthStore((s) => s.user)
   const workspaceId = useAuthStore((s) => s.tenant?.workspaceId)
   const setLabel = useBreadcrumbStore((s) => s.setLabel)
@@ -2704,6 +2774,12 @@ export function ChatPage() {
 
   const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([])
   const [fetchedTasks, setFetchedTasks] = useState<Task[]>([])
+  const [editingTopic, setEditingTopic] = useState(false)
+  const [topicDraft, setTopicDraft] = useState('')
+  const [savingTopic, setSavingTopic] = useState(false)
+  const [topicError, setTopicError] = useState<string | null>(null)
+  const topicInputRef = useRef<HTMLInputElement>(null)
+  const submittingTopicRef = useRef(false)
 
   const [searchParams, setSearchParams] = useSearchParams()
   const channelParam = searchParams.get('channel')
@@ -2920,6 +2996,74 @@ export function ChatPage() {
     return `${prefix}-1`
   }, [matchedProject])
 
+  const taskStatusById = useMemo<Record<string, TaskStatus>>(() => {
+    const map: Record<string, TaskStatus> = {}
+    for (const item of taskAutocompleteItems) {
+      map[item.task.id] = item.task.status
+    }
+    return map
+  }, [taskAutocompleteItems])
+
+  useEffect(() => {
+    setEditingTopic(false)
+    setSavingTopic(false)
+    setTopicError(null)
+    submittingTopicRef.current = false
+  }, [activeChannelId])
+
+  useEffect(() => {
+    if (!topicError) return
+    const timer = setTimeout(() => setTopicError(null), 4000)
+    return () => clearTimeout(timer)
+  }, [topicError])
+
+  const openTopicEditor = useCallback(() => {
+    if (!activeChannel || activeChannel.type === 'DIRECT') return
+    setTopicDraft(activeChannel.description ?? '')
+    setTopicError(null)
+    submittingTopicRef.current = false
+    setEditingTopic(true)
+    requestAnimationFrame(() => {
+      topicInputRef.current?.focus()
+      topicInputRef.current?.select()
+    })
+  }, [activeChannel])
+
+  const cancelTopicEdit = useCallback(() => {
+    if (submittingTopicRef.current || savingTopic) return
+    setEditingTopic(false)
+  }, [savingTopic])
+
+  const saveTopicEdit = async () => {
+    if (!activeChannel || savingTopic) return
+    const nextDesc = topicDraft.trim().slice(0, 300)
+    const currDesc = (activeChannel.description ?? '').trim()
+    if (nextDesc === currDesc) {
+      setEditingTopic(false)
+      return
+    }
+    submittingTopicRef.current = true
+    setSavingTopic(true)
+    setTopicError(null)
+    try {
+      await updateChannelDescription(activeChannel.id, nextDesc)
+      setEditingTopic(false)
+    } catch (err: any) {
+      const apiErr = err?.response?.data?.error
+      const msg =
+        typeof apiErr === 'string' && apiErr
+          ? apiErr
+          : err?.response?.status === 403
+            ? 'You do not have permission to edit this channel topic.'
+            : 'Unable to update channel topic.'
+      setTopicError(msg)
+      setEditingTopic(false)
+    } finally {
+      submittingTopicRef.current = false
+      setSavingTopic(false)
+    }
+  }
+
   return (
     <div className="chat-page">
       {/* ── Main area (fills full workspace shell) ── */}
@@ -2937,12 +3081,58 @@ export function ChatPage() {
               {activeChannel.type !== 'DIRECT' && (
                 <>
                   <span className="chat-header-sep" aria-hidden="true">·</span>
-                  <span
-                    className={`chat-header-topic${activeChannel.description ? '' : ' empty'}`}
-                    title={activeChannel.description || 'No topic set'}
-                  >
-                    {activeChannel.description || 'No topic set'}
-                  </span>
+                  {editingTopic ? (
+                    <input
+                      ref={topicInputRef}
+                      type="text"
+                      className="chat-header-topic-input"
+                      value={topicDraft}
+                      maxLength={300}
+                      placeholder="Add a topic… (Enter to save, Esc to cancel)"
+                      disabled={savingTopic}
+                      onChange={(e) => setTopicDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void saveTopicEdit()
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          setEditingTopic(false)
+                        }
+                      }}
+                      onBlur={cancelTopicEdit}
+                      autoFocus
+                      aria-label="Channel topic"
+                    />
+                  ) : (
+                    <div className="chat-header-topic-wrap">
+                      <button
+                        type="button"
+                        className={`chat-header-topic-btn${activeChannel.description ? '' : ' empty'}`}
+                        onClick={openTopicEditor}
+                        title={activeChannel.description ? `${activeChannel.description} (click to edit)` : 'Add a topic'}
+                      >
+                        <span className="chat-header-topic-text">
+                          {activeChannel.description || 'Add a topic'}
+                        </span>
+                        <Edit3 size={11} strokeWidth={1.85} className="chat-header-topic-edit-icon" />
+                      </button>
+                      {topicError && (
+                        <div className="chat-header-topic-error" role="alert">
+                          <span>{topicError}</span>
+                          <button
+                            type="button"
+                            className="chat-header-topic-error-dismiss"
+                            onClick={() => setTopicError(null)}
+                            aria-label="Dismiss error"
+                          >
+                            <X size={11} strokeWidth={2} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -2962,10 +3152,17 @@ export function ChatPage() {
                   type="button"
                   className="chat-header-tasks-btn"
                   onClick={handleViewTasks}
-                  title={matchedProject ? `Open tasks for ${matchedProject.name}` : 'Open Tasks'}
+                  title={matchedProject ? `Open tasks in ${matchedProject.name}` : 'Open tasks'}
                 >
                   <CheckSquare size={13} strokeWidth={1.75} />
-                  <span>{matchedProject ? `Open ${matchedProject.key ?? matchedProject.name} Tasks` : 'Open Tasks'}</span>
+                  {matchedProject ? (
+                    <>
+                      <span className="chat-header-tasks-label-full">{matchedProject.name} tasks</span>
+                      <span className="chat-header-tasks-label-short">Open tasks</span>
+                    </>
+                  ) : (
+                    <span>Open tasks</span>
+                  )}
                 </button>
               )}
             </div>
@@ -2977,7 +3174,10 @@ export function ChatPage() {
             channelName={activeChannelName}
             onCreateTask={(m) => setMsgToTaskSource(m)}
             onOpenThread={(parentId) => openThread(parentId)}
+            onEditTopic={openTopicEditor}
             linkedTasksByMsgId={linkedTasksByMsgId}
+            taskStatusById={taskStatusById}
+            members={mentionMembers}
             mentionNames={mentionNames}
             currentUserName={user?.displayName}
           />
@@ -3031,6 +3231,7 @@ export function ChatPage() {
             onCreateTask={(m) => setMsgToTaskSource(m)}
             hasOpenModal={Boolean(showCreateChannel || showCreateDM || msgToTaskSource)}
             linkedTasksByMsgId={linkedTasksByMsgId}
+            taskStatusById={taskStatusById}
             members={mentionMembers}
             mentionNames={mentionNames}
             tasks={taskAutocompleteItems}
@@ -3061,6 +3262,7 @@ export function ChatPage() {
           message={msgToTaskSource}
           onClose={() => setMsgToTaskSource(null)}
           onCreated={(task) => {
+            setFetchedTasks((prev) => (prev.some((t) => t.id === task.id) ? prev : [task, ...prev]))
             setLinkedTasksByMsgId((prev) => ({
               ...prev,
               [msgToTaskSource.id]: {

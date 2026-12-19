@@ -334,32 +334,10 @@ function DmSection({ filter }: { filter: string }) {
 
       {open && (
         <div>
-          {filteredDms.length === 0 && !filter && (
-            <button
-              className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}
-              onClick={() => navigate('/workspace/chat?action=new-dm')}
-              title="Start a new direct message"
-            >
-              <span className="chat-sidebar-item-icon">
-                <Plus size={11} strokeWidth={2} />
-              </span>
-              <span className="sidebar-item-label">New Message</span>
-            </button>
-          )}
-
-          {filteredDms.length === 0 && filter && (
-            <button
-              className="sidebar-item"
-              style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}
-              onClick={() => navigate('/workspace/chat?action=new-dm')}
-              title="No matching conversations — start a new message"
-            >
-              <span className="chat-sidebar-item-icon">
-                <Plus size={11} strokeWidth={2} />
-              </span>
-              <span className="sidebar-item-label">New Message</span>
-            </button>
+          {filteredDms.length === 0 && (
+            <div className="sidebar-empty">
+              {filter ? 'No matching conversations' : 'No direct messages yet'}
+            </div>
           )}
 
           {filteredDms.map((dm) => {

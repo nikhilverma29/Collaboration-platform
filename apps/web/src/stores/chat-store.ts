@@ -168,8 +168,9 @@ interface ChatState {
   editMessage:          (messageId: string, channelId: string, content: string) => Promise<void>
   deleteMessage:        (messageId: string, channelId: string) => Promise<void>
   toggleReaction:       (messageId: string, channelId: string, emoji: string) => Promise<void>
-  createChannel:        (data: { name: string; description?: string; type: 'PUBLIC' | 'PRIVATE' }) => Promise<Channel>
-  createDM:             (targetUserId: string) => Promise<Channel>
+  createChannel:              (data: { name: string; description?: string; type: 'PUBLIC' | 'PRIVATE' }) => Promise<Channel>
+  updateChannelDescription:   (channelId: string, description: string | null) => Promise<void>
+  createDM:                   (targetUserId: string) => Promise<Channel>
   addIncomingMessage:   (msg: ChatMessage) => void
   clearUnreadCutoff:    (channelId: string) => void
   setTyping:            (channelId: string, displayName: string, isTyping: boolean) => void
@@ -512,6 +513,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     return channel
   },
 
+  updateChannelDescription: async (channelId, description) => {
+    const updated = await channelsApi.update(channelId, {
+      description: description ?? '',
+    })
+    set((s) => ({
+      channels: s.channels.map((ch) =>
+        ch.id === channelId
+          ? { ...ch, description: updated.description ?? '' }
+          : ch
+      ),
+    }))
+  },
+
   createDM: async (targetUserId: string) => {
     const dm = await channelsApi.createDM(targetUserId)
     const socket = getSocket()
@@ -604,6 +618,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     socket.off('typing:start')
     socket.off('typing:stop')
     socket.off('channel:created')
+    socket.off('channel:updated')
 
     socket.on('message:sent', (payload: { data: ChatMessage }) => {
       if (!payload?.data?.id) return
@@ -683,5 +698,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return { channels: [...s.channels, payload.data] }
       })
     })
+
+    socket.on(
+      'channel:updated',
+      (payload: { data?: Partial<Channel> & { id?: string; channelId?: string } }) => {
+        const data = payload?.data
+        if (!data?.id) return
+        set((s) => ({
+          channels: s.channels.map((ch) =>
+            ch.id === data.id
+              ? {
+                  ...ch,
+                  ...(data.name !== undefined ? { name: data.name } : {}),
+                  ...(data.description !== undefined ? { description: data.description } : {}),
+                }
+              : ch
+          ),
+        }))
+      }
+    )
   },
 }))

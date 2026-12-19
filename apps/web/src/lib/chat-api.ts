@@ -69,6 +69,17 @@ export const channelsApi = {
     return res.data.data
   },
 
+  update: async (
+    channelId: string,
+    data: { name?: string; description?: string | null }
+  ): Promise<Channel> => {
+    const payload: { name?: string; description?: string } = {}
+    if (data.name !== undefined) payload.name = data.name
+    if (data.description !== undefined) payload.description = data.description ?? ''
+    const res = await api.put(`/channels/${channelId}`, payload)
+    return res.data.data
+  },
+
   markRead: async (channelId: string, messageId: string): Promise<void> => {
     await api.post(`/channels/${channelId}/read`, { messageId })
   },
