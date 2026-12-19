@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   User, Building2, Users, ChevronRight, Check,
   Loader2, AlertCircle, Copy, CheckCheck, Trash2,
-  Shield, Crown, Eye, X, Link2, RotateCcw,
+  Shield, Crown, Eye, EyeOff, X, Link2, RotateCcw, Lock, LogOut,
 } from 'lucide-react'
+import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { userApi, workspaceSettingsApi } from '@/lib/settings-api'
 import type { WorkspaceMember } from '@/lib/settings-api'
@@ -80,8 +82,8 @@ function StatusBanner({ type, message }: { type: 'success' | 'error'; message: s
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: '0.5rem',
-      padding: '0.5rem 0.75rem', borderRadius: '0.5rem', marginBottom: '1rem',
-      background: type === 'success' ? 'var(--success-subtle)' : 'oklch(0.97 0.02 27)',
+      padding: '0.5rem 0.75rem', borderRadius: '0.5rem', marginBottom: '0.25rem',
+      background: type === 'success' ? 'var(--success-subtle)' : 'var(--error-subtle)',
       border: `1px solid ${type === 'success' ? 'var(--success)' : 'var(--error)'}30`,
       fontSize: '0.8125rem', color: type === 'success' ? 'var(--success)' : 'var(--error)',
     }}>
@@ -91,12 +93,55 @@ function StatusBanner({ type, message }: { type: 'success' | 'error'; message: s
   )
 }
 
+function SettingsPasswordInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  onKeyDown,
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  autoComplete?: string
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
+}) {
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <div className="settings-input-wrap">
+      <input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        className="settings-input"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        style={{ paddingRight: '2.75rem' }}
+      />
+      <button
+        type="button"
+        className="settings-pwd-toggle"
+        onClick={() => setVisible(v => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+      >
+        {visible ? <EyeOff size={16} strokeWidth={1.85} /> : <Eye size={16} strokeWidth={1.85} />}
+      </button>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Section: Profile
 // ---------------------------------------------------------------------------
 
 function ProfileSection() {
-  const { user, setUser } = useAuthStore()
+  const navigate = useNavigate()
+  const { user, setUser, logout } = useAuthStore()
   const [displayName, setDisplayName] = useState(user?.displayName ?? '')
   const [saving,  setSaving]  = useState(false)
   const [status,  setStatus]  = useState<{ type: 'success'|'error'; msg: string } | null>(null)
@@ -108,11 +153,15 @@ function ProfileSection() {
   const [pwdSaving, setPwdSaving] = useState(false)
   const [pwdStatus, setPwdStatus] = useState<{ type: 'success'|'error'; msg: string } | null>(null)
 
+  const trimmedName = displayName.trim()
+  const isNameDirty = trimmedName.length > 0 && trimmedName !== (user?.displayName ?? '').trim()
+  const isPwdReady = Boolean(currPwd && newPwd && confPwd)
+
   const saveProfile = async () => {
-    if (!displayName.trim()) return
+    if (!isNameDirty) return
     setSaving(true); setStatus(null)
     try {
-      const updated = await userApi.updateProfile({ displayName: displayName.trim() })
+      const updated = await userApi.updateProfile({ displayName: trimmedName })
       setUser(updated)
       setStatus({ type: 'success', msg: 'Profile updated successfully' })
     } catch (e: any) {
@@ -121,7 +170,7 @@ function ProfileSection() {
   }
 
   const changePassword = async () => {
-    if (!currPwd || !newPwd) { setPwdStatus({ type: 'error', msg: 'All fields are required' }); return }
+    if (!isPwdReady) { setPwdStatus({ type: 'error', msg: 'All fields are required' }); return }
     if (newPwd !== confPwd) { setPwdStatus({ type: 'error', msg: 'New passwords do not match' }); return }
     if (newPwd.length < 8)  { setPwdStatus({ type: 'error', msg: 'Password must be at least 8 characters' }); return }
     setPwdSaving(true); setPwdStatus(null)
@@ -134,48 +183,66 @@ function ProfileSection() {
     } finally { setPwdSaving(false) }
   }
 
+  const handleLogout = async () => {
+    try { await api.post('/auth/logout') } catch { /* ignore */ }
+    logout()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <div className="settings-sections">
-      {/* Profile info */}
+      {/* Account details */}
       <div className="settings-card">
         <div className="settings-card-header">
-          <h3 className="settings-card-title">Profile Information</h3>
-          <p className="settings-card-desc">Update your display name and how you appear across the workspace.</p>
+          <h3 className="settings-card-title">Account details</h3>
+          <p className="settings-card-desc">Your display name, avatar, and email address.</p>
         </div>
         <div className="settings-card-body">
           {status && <StatusBanner type={status.type} message={status.msg} />}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.25rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.375rem' }}>
             <Avatar name={displayName || user?.displayName || '?'} size={52} />
-            <div>
-              <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {user?.displayName}
               </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginTop: '0.125rem' }}>
+              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '0.125rem' }}>
                 {user?.email}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                Initials avatar generated from your display name
               </div>
             </div>
           </div>
 
           <div className="settings-field">
-            <label className="settings-label">Display Name</label>
+            <label className="settings-label" htmlFor="profile-display-name">Display Name</label>
             <input
+              id="profile-display-name"
               className="settings-input"
               value={displayName}
               onChange={e => setDisplayName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && saveProfile()}
+              onKeyDown={e => e.key === 'Enter' && isNameDirty && saveProfile()}
               placeholder="Your display name"
             />
           </div>
 
           <div className="settings-field">
-            <label className="settings-label">Email address</label>
-            <input className="settings-input" value={user?.email ?? ''} disabled
-              style={{ opacity: 0.6, cursor: 'not-allowed' }} />
+            <label className="settings-label" htmlFor="profile-email">Email address</label>
+            <div className="settings-input-wrap">
+              <input
+                id="profile-email"
+                className="settings-input"
+                value={user?.email ?? ''}
+                disabled
+                style={{ paddingRight: '2.25rem' }}
+              />
+              <Lock size={13} strokeWidth={1.85} className="settings-input-lock" aria-hidden="true" />
+            </div>
             <p className="settings-hint">Email cannot be changed from here.</p>
           </div>
         </div>
         <div className="settings-card-footer">
-          <button className="settings-btn primary" onClick={saveProfile} disabled={saving || !displayName.trim()}>
+          <button className="settings-btn primary" onClick={saveProfile} disabled={saving || !isNameDirty}>
             {saving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
             Save Changes
           </button>
@@ -191,27 +258,61 @@ function ProfileSection() {
         <div className="settings-card-body">
           {pwdStatus && <StatusBanner type={pwdStatus.type} message={pwdStatus.msg} />}
           <div className="settings-field">
-            <label className="settings-label">Current Password</label>
-            <input type="password" className="settings-input" value={currPwd}
-              onChange={e => setCurrPwd(e.target.value)} placeholder="Enter current password" />
+            <label className="settings-label" htmlFor="settings-curr-pwd">Current Password</label>
+            <SettingsPasswordInput
+              id="settings-curr-pwd"
+              value={currPwd}
+              onChange={setCurrPwd}
+              placeholder="Enter current password"
+              autoComplete="current-password"
+            />
           </div>
           <div className="settings-field">
-            <label className="settings-label">New Password</label>
-            <input type="password" className="settings-input" value={newPwd}
-              onChange={e => setNewPwd(e.target.value)} placeholder="At least 8 characters" />
+            <label className="settings-label" htmlFor="settings-new-pwd">New Password</label>
+            <SettingsPasswordInput
+              id="settings-new-pwd"
+              value={newPwd}
+              onChange={setNewPwd}
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+            />
           </div>
           <div className="settings-field">
-            <label className="settings-label">Confirm New Password</label>
-            <input type="password" className="settings-input" value={confPwd}
-              onChange={e => setConfPwd(e.target.value)} placeholder="Repeat new password"
-              onKeyDown={e => e.key === 'Enter' && changePassword()} />
+            <label className="settings-label" htmlFor="settings-conf-pwd">Confirm New Password</label>
+            <SettingsPasswordInput
+              id="settings-conf-pwd"
+              value={confPwd}
+              onChange={setConfPwd}
+              placeholder="Repeat new password"
+              autoComplete="new-password"
+              onKeyDown={e => e.key === 'Enter' && isPwdReady && changePassword()}
+            />
           </div>
         </div>
         <div className="settings-card-footer">
-          <button className="settings-btn primary" onClick={changePassword} disabled={pwdSaving}>
+          <button className="settings-btn primary" onClick={changePassword} disabled={pwdSaving || !isPwdReady}>
             {pwdSaving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
             Update Password
           </button>
+        </div>
+      </div>
+
+      {/* Session */}
+      <div className="settings-card">
+        <div className="settings-card-header">
+          <h3 className="settings-card-title">Session</h3>
+          <p className="settings-card-desc">Manage your current signed-in session on this device.</p>
+        </div>
+        <div className="settings-card-body">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              Signed in as <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{user?.email}</strong>
+            </span>
+            <button type="button" className="settings-btn secondary" onClick={handleLogout}>
+              <LogOut size={13} strokeWidth={1.85} />
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -580,7 +681,7 @@ function MembersSection() {
                     )}
                     <RoleBadge role={member.role} />
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginTop: '0.0625rem' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '0.0625rem' }}>
                     {member.email}
                   </div>
                 </div>
@@ -610,7 +711,7 @@ function MembersSection() {
                       ))}
                     </select>
                   )}
-                  <span style={{ fontSize: '0.6875rem', color: 'var(--text-disabled)' }}>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
                     Joined {new Date(member.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
                   </span>
                   {canRemove && (
@@ -699,11 +800,11 @@ export function SettingsPage() {
               <div className="settings-nav-icon">
                 <Icon size={14} strokeWidth={1.75} />
               </div>
-              <div style={{ flex: 1, textAlign: 'left' }}>
+              <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                 <div className="settings-nav-label">{item.label}</div>
                 <div className="settings-nav-desc">{item.desc}</div>
               </div>
-              {active && <ChevronRight size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />}
+              <ChevronRight size={12} strokeWidth={2} className="settings-nav-chevron" aria-hidden="true" />
             </button>
           )
         })}
@@ -711,12 +812,14 @@ export function SettingsPage() {
 
       {/* Content */}
       <main className="settings-content">
-        <div className="settings-section-title">
-          {NAV.find(n => n.id === section)?.label}
+        <div className="settings-inner">
+          <div className="settings-section-title">
+            {NAV.find(n => n.id === section)?.label}
+          </div>
+          {section === 'profile'   && <ProfileSection />}
+          {section === 'workspace' && <WorkspaceSection />}
+          {section === 'members'   && <MembersSection />}
         </div>
-        {section === 'profile'   && <ProfileSection />}
-        {section === 'workspace' && <WorkspaceSection />}
-        {section === 'members'   && <MembersSection />}
       </main>
     </div>
   )
