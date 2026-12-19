@@ -4470,13 +4470,17 @@ html.dark .topbar {
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 0.4375rem;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.065);
+  border: 1px solid rgba(0, 0, 0, 0.10);
   color: var(--text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+.dark .chat-channel-intro-icon {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.09);
 }
 
 .chat-header-name {
@@ -4802,22 +4806,35 @@ html.dark .topbar {
   font-weight: 500;
   font-family: inherit;
   color: var(--text-primary);
-  background: rgba(0, 0, 0, 0.055);
+  background: rgba(0, 0, 0, 0.08);
   border: none;
   border-radius: 0.375rem;
   cursor: pointer;
   white-space: nowrap;
+  max-width: 15.5rem;
   transition: background var(--duration-fast) var(--ease-standard),
               color var(--duration-fast) var(--ease-standard);
 }
+.chat-header-tasks-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.chat-header-tasks-btn svg {
+  flex-shrink: 0;
+}
+.chat-header-tasks-label-short {
+  display: none;
+}
 .chat-header-tasks-btn:hover {
-  background: rgba(0, 0, 0, 0.095);
+  background: rgba(0, 0, 0, 0.13);
 }
 .dark .chat-header-tasks-btn {
-  background: rgba(255, 255, 255, 0.065);
+  background: rgba(255, 255, 255, 0.08);
 }
 .dark .chat-header-tasks-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.13);
 }
 
 @container (max-width: 720px) {
@@ -4827,6 +4844,12 @@ html.dark .topbar {
   }
   .chat-header-tasks-btn {
     padding: 0 0.5rem;
+  }
+  .chat-header-tasks-label-full {
+    display: none;
+  }
+  .chat-header-tasks-label-short {
+    display: inline;
   }
 }
 
@@ -4888,27 +4911,52 @@ html.dark .topbar {
   background: linear-gradient(to top, var(--surface-base), transparent);
 }
 :root:not(.dark) .chat-thread-panel-stage::before {
-  background: linear-gradient(to bottom, var(--surface-canvas), transparent);
+  background: linear-gradient(to bottom, var(--surface-card), transparent);
 }
 :root:not(.dark) .chat-thread-panel-stage::after {
-  background: linear-gradient(to top, var(--surface-canvas), transparent);
+  background: linear-gradient(to top, var(--surface-card), transparent);
 }
 
-/* Scoped slim unobtrusive scrollbars for Chat regions */
-.chat-thread,
-.chat-thread-panel-body,
-.chat-autocomplete-menu,
-.chat-code-pre,
-.chat-sidebar-content {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+/* Scoped slim unobtrusive scrollbars for Chat regions:
+   Keep scrollbar-width/color only in engines without ::-webkit-scrollbar
+   so Chromium doesn't fall back to Windows OS arrow buttons. */
+@supports not selector(::-webkit-scrollbar) {
+  .chat-thread,
+  .chat-thread-panel-body,
+  .chat-autocomplete-menu,
+  .chat-code-pre,
+  .chat-sidebar-content {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+  :root:not(.dark) .chat-thread,
+  :root:not(.dark) .chat-thread-panel-body,
+  :root:not(.dark) .chat-autocomplete-menu,
+  :root:not(.dark) .chat-code-pre,
+  :root:not(.dark) .chat-sidebar-content {
+    scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+  }
 }
-:root:not(.dark) .chat-thread,
-:root:not(.dark) .chat-thread-panel-body,
-:root:not(.dark) .chat-autocomplete-menu,
-:root:not(.dark) .chat-code-pre,
-:root:not(.dark) .chat-sidebar-content {
-  scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
+@supports selector(::-webkit-scrollbar) {
+  .chat-sidebar-content {
+    scrollbar-width: auto;
+  }
+}
+.chat-thread::-webkit-scrollbar-button,
+.chat-thread-panel-body::-webkit-scrollbar-button,
+.chat-autocomplete-menu::-webkit-scrollbar-button,
+.chat-code-pre::-webkit-scrollbar-button,
+.chat-sidebar-content::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.chat-thread::-webkit-scrollbar-corner,
+.chat-thread-panel-body::-webkit-scrollbar-corner,
+.chat-autocomplete-menu::-webkit-scrollbar-corner,
+.chat-code-pre::-webkit-scrollbar-corner,
+.chat-sidebar-content::-webkit-scrollbar-corner {
+  background: transparent;
 }
 .chat-thread::-webkit-scrollbar,
 .chat-thread-panel-body::-webkit-scrollbar,
@@ -4925,8 +4973,6 @@ html.dark .topbar {
 .chat-code-pre::-webkit-scrollbar-track,
 .chat-sidebar-content::-webkit-scrollbar-track {
   background: transparent;
-}
-.chat-autocomplete-menu::-webkit-scrollbar-track {
   margin-block: 4px;
 }
 .chat-thread::-webkit-scrollbar-thumb,
@@ -4934,29 +4980,31 @@ html.dark .topbar {
 .chat-autocomplete-menu::-webkit-scrollbar-thumb,
 .chat-code-pre::-webkit-scrollbar-thumb,
 .chat-sidebar-content::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
   border-radius: 9999px;
+  background-clip: content-box;
+  border: 1px solid transparent;
+  background-color: rgba(255, 255, 255, 0.16);
 }
 .chat-thread::-webkit-scrollbar-thumb:hover,
 .chat-thread-panel-body::-webkit-scrollbar-thumb:hover,
 .chat-autocomplete-menu::-webkit-scrollbar-thumb:hover,
 .chat-code-pre::-webkit-scrollbar-thumb:hover,
 .chat-sidebar-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background-color: rgba(255, 255, 255, 0.28);
 }
 :root:not(.dark) .chat-thread::-webkit-scrollbar-thumb,
 :root:not(.dark) .chat-thread-panel-body::-webkit-scrollbar-thumb,
 :root:not(.dark) .chat-autocomplete-menu::-webkit-scrollbar-thumb,
 :root:not(.dark) .chat-code-pre::-webkit-scrollbar-thumb,
 :root:not(.dark) .chat-sidebar-content::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.16);
+  background-color: rgba(0, 0, 0, 0.18);
 }
 :root:not(.dark) .chat-thread::-webkit-scrollbar-thumb:hover,
 :root:not(.dark) .chat-thread-panel-body::-webkit-scrollbar-thumb:hover,
 :root:not(.dark) .chat-autocomplete-menu::-webkit-scrollbar-thumb:hover,
 :root:not(.dark) .chat-code-pre::-webkit-scrollbar-thumb:hover,
 :root:not(.dark) .chat-sidebar-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.28);
+  background-color: rgba(0, 0, 0, 0.30);
 }
 
 .chat-thread {
@@ -5499,7 +5547,7 @@ html.dark .topbar {
   box-sizing: border-box;
   border-radius: 0.375rem;
   border: none;
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(0, 0, 0, 0.07);
   color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 500;
@@ -5509,7 +5557,7 @@ html.dark .topbar {
               color var(--duration-fast) var(--ease-standard);
 }
 .chat-thread-trigger:hover {
-  background: rgba(0, 0, 0, 0.10);
+  background: rgba(0, 0, 0, 0.115);
   color: var(--text-primary);
 }
 .dark .chat-thread-trigger {
@@ -5532,7 +5580,7 @@ html.dark .topbar {
   color: var(--text-tertiary);
 }
 .chat-thread-trigger-cta {
-  color: #92400e;
+  color: #995100;
   font-weight: 600;
 }
 .dark .chat-thread-trigger-cta {
@@ -5679,13 +5727,21 @@ html.dark .topbar {
   border: 1px solid var(--border-subtle);
   border-radius: 0.625rem;
   padding: 0.625rem 0.625rem 0.4375rem 0.875rem;
-  transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+  transition: background var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard),
+              box-shadow var(--duration-fast) var(--ease-standard);
 }
 :root:not(.dark) .chat-input-box {
-  border-color: rgba(0, 0, 0, 0.13);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background: #f5f5f6;
+  border-color: rgba(0, 0, 0, 0.10);
+  box-shadow: none;
 }
 .chat-input-box:focus-within {
+  border-color: var(--accent-brand);
+  box-shadow: 0 0 0 2px var(--accent-ghost);
+}
+:root:not(.dark) .chat-input-box:focus-within {
+  background: #ffffff;
   border-color: var(--accent-brand);
   box-shadow: 0 0 0 2px var(--accent-ghost);
 }
@@ -5797,7 +5853,7 @@ html.dark .topbar {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11.5px;
   font-weight: 600;
-  color: #92400e;
+  color: #995100;
   background: rgba(0, 0, 0, 0.07);
   min-width: 3.75rem;
   text-align: center;
@@ -6063,7 +6119,7 @@ html.dark .topbar {
   border-left-color: rgba(255, 255, 255, 0.08);
 }
 :root:not(.dark) .chat-thread-panel {
-  background: var(--surface-canvas);
+  background: var(--surface-card);
 }
 
 @container (max-width: 900px) {
@@ -7641,19 +7697,19 @@ html.dark .topbar {
   box-sizing: border-box;
   border-radius: 0.375rem;
   border: none;
-  background: rgba(0, 0, 0, 0.055);
+  background: rgba(0, 0, 0, 0.07);
   cursor: pointer;
   font-size: 0.8125rem;
   color: var(--text-secondary);
   transition: background var(--duration-fast) var(--ease-standard);
   max-width: 320px;
 }
-.msg-task-badge:hover { background: rgba(0, 0, 0, 0.095); }
+.msg-task-badge:hover { background: rgba(0, 0, 0, 0.115); }
 .dark .msg-task-badge {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.075);
 }
 .dark .msg-task-badge:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.12);
 }
 .msg-task-badge-dot {
   width: 7px;
@@ -7664,8 +7720,8 @@ html.dark .topbar {
 .msg-task-badge-code {
   font-size: 0.6875rem;
   font-weight: 700;
-  color: #92400e;
-  background: rgba(0, 0, 0, 0.075);
+  color: #995100;
+  background: rgba(0, 0, 0, 0.085);
   border: none;
   border-radius: 0.25rem;
   padding: 0.0625rem 0.3125rem;
@@ -7673,7 +7729,7 @@ html.dark .topbar {
   flex-shrink: 0;
 }
 :root:not(.dark) .msg-task-badge .msg-task-badge-code {
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(0, 0, 0, 0.075);
   padding: 0.125rem 0.375rem;
 }
 .dark .msg-task-badge-code {
@@ -7685,12 +7741,14 @@ html.dark .topbar {
   padding: 0.125rem 0.375rem;
 }
 .msg-task-badge-code.not-found {
+  font-weight: 600;
   color: var(--text-secondary);
-  background: rgba(0, 0, 0, 0.045);
+  background: rgba(0, 0, 0, 0.07);
 }
 .dark .msg-task-badge-code.not-found {
-  color: var(--text-tertiary);
-  background: rgba(255, 255, 255, 0.05);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.07);
 }
 .msg-task-badge-title {
   overflow: hidden;
@@ -7705,7 +7763,7 @@ html.dark .topbar {
 /* ── Inline SYN-ref token in message text ── */
 .syn-ref-token {
   font-weight: 600;
-  color: #92400e;
+  color: #995100;
   background: rgba(0, 0, 0, 0.07);
   border-radius: 0.25rem;
   padding: 0.0625rem 0.25rem;
@@ -7738,33 +7796,38 @@ html.dark .topbar {
   transition: border-color var(--duration-fast) var(--ease-standard),
               background var(--duration-fast) var(--ease-standard);
 }
-:root:not(.dark) .task-unfurl-card {
-  background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.11);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
 .task-unfurl-card:hover {
   border-color: var(--accent-brand);
   background: var(--surface-hover);
+}
+:root:not(.dark) .task-unfurl-card {
+  background: #f6f6f7;
+  border-color: rgba(0, 0, 0, 0.09);
+  box-shadow: none;
+}
+:root:not(.dark) .task-unfurl-card:hover {
+  background: #efefef;
+  border-color: var(--accent-brand);
 }
 .task-unfurl-card.not-found,
 .task-unfurl-card.not-found:hover,
 :root:not(.dark) .task-unfurl-card.not-found,
 :root:not(.dark) .task-unfurl-card.not-found:hover {
-  opacity: 0.92;
+  opacity: 0.96;
   border: none;
   box-shadow: none;
   width: fit-content;
   max-width: 100%;
-  background: rgba(0, 0, 0, 0.03);
+  background: rgba(0, 0, 0, 0.065);
 }
 .dark .task-unfurl-card.not-found,
 .dark .task-unfurl-card.not-found:hover {
+  opacity: 0.96;
   border: none;
   box-shadow: none;
   width: fit-content;
   max-width: 100%;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .task-unfurl-card-accent {
@@ -7790,7 +7853,7 @@ html.dark .topbar {
 
 .task-unfurl-not-found-text {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .task-unfurl-card-top {
@@ -7823,7 +7886,7 @@ html.dark .topbar {
   height: 19px;
   padding: 0 0.375rem;
   border-radius: 0.25rem;
-  background: rgba(0, 0, 0, 0.045);
+  background: rgba(0, 0, 0, 0.08);
   border: none;
   color: var(--text-secondary);
   font-size: 11px;
@@ -7832,7 +7895,7 @@ html.dark .topbar {
   white-space: nowrap;
 }
 .dark .task-unfurl-meta-chip {
-  background: rgba(255, 255, 255, 0.055);
+  background: rgba(255, 255, 255, 0.075);
 }
 
 .task-unfurl-meta-dot {

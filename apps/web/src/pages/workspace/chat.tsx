@@ -6,7 +6,7 @@ import {
   Users, CheckSquare, Paperclip, AtSign, User,
   AlertCircle, ArrowUp, Minus, Flag, ArrowDown,
   Copy, Check, Download, FileText, FileImage, ExternalLink, RotateCcw,
-  ArrowUpRight, ListTodo, Info,
+  ChevronRight, ListTodo, Info,
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -3265,11 +3265,18 @@ export function ChatPage() {
                       type="button"
                       className="chat-header-tasks-btn"
                       onClick={handleViewTasks}
-                      title={matchedProject ? `Open tasks in ${matchedProject.name}` : 'Open Tasks'}
+                      title={matchedProject ? `View tasks in ${matchedProject.name}` : 'View tasks'}
                     >
                       <CheckSquare size={13} strokeWidth={1.85} />
-                      <span>Open Tasks</span>
-                      <ArrowUpRight size={13} strokeWidth={2} />
+                      {matchedProject ? (
+                        <>
+                          <span className="chat-header-tasks-label-full">{matchedProject.name} Tasks</span>
+                          <span className="chat-header-tasks-label-short">Tasks</span>
+                        </>
+                      ) : (
+                        <span>Tasks</span>
+                      )}
+                      <ChevronRight size={13} strokeWidth={2} />
                     </button>
                   )}
                 </div>
