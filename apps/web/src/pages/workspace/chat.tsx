@@ -3037,7 +3037,7 @@ export function ChatPage() {
                       )}
                     </div>
                     <h1 className="chat-header-name">
-                      {isDM ? cleanChannelTitle : `#${cleanChannelTitle}`}
+                      {cleanChannelTitle}
                     </h1>
                   </div>
 
