@@ -2225,24 +2225,18 @@ function isContinuation(prev: ChatMessage | undefined, curr: ChatMessage): boole
 
 function MessageThread({
   channel,
-  channelName,
   onCreateTask,
   onOpenThread,
-  onEditTopic,
   linkedTasksByMsgId,
   taskStatusById,
-  members,
   mentionNames,
   currentUserName,
 }: {
   channel: Channel
-  channelName: string
   onCreateTask: (msg: ChatMessage) => void
   onOpenThread: (parentId: string) => void
-  onEditTopic: () => void
   linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
   taskStatusById: Record<string, TaskStatus>
-  members: MentionCandidate[]
   mentionNames: string[]
   currentUserName?: string | null
 }) {
@@ -2369,75 +2363,15 @@ function MessageThread({
     </div>
   )
 
-  const isDM = channel.type === 'DIRECT'
-  const cleanName = channelName.replace(/^#+/, '')
-  const creatorName = useMemo(() => {
-    if (!channel.createdById) return null
-    return (
-      members.find((m) => m.id === channel.createdById)?.displayName ??
-      channel.members.find((cm) => cm.user.id === channel.createdById)?.user.displayName ??
-      null
-    )
-  }, [channel.createdById, channel.members, members])
-  const createdDateLabel = channel.createdAt
-    ? new Date(channel.createdAt).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : null
-
   return (
     <div className="chat-thread-stage">
       <div className="chat-thread" ref={scrollContainerRef} onScroll={handleThreadScroll}>
         <div className="chat-thread-inner">
-          <div className="chat-channel-intro">
-            <div className="chat-channel-intro-header">
-              <div className="chat-channel-intro-icon">
-                {isDM ? (
-                  <AtSign size={16} strokeWidth={1.75} />
-                ) : (
-                  <ChannelIcon type={channel.type} size={16} />
-                )}
-              </div>
-              <div className="chat-channel-intro-title">
-                {isDM ? cleanName : `#${cleanName}`}
-              </div>
-            </div>
-
-            {isDM ? (
-              <p className="chat-channel-intro-desc">
-                Direct messages with {cleanName} are private between you two.
-              </p>
-            ) : (
-              <>
-                {channel.description ? (
-                  <p className="chat-channel-intro-desc">{channel.description}</p>
-                ) : (
-                  <button
-                    type="button"
-                    className="chat-channel-intro-add-desc"
-                    onClick={onEditTopic}
-                  >
-                    Add a description
-                  </button>
-                )}
-                {createdDateLabel && (
-                  <div className="chat-channel-intro-meta">
-                    {creatorName
-                      ? `Created by ${creatorName} on ${createdDateLabel}`
-                      : `Created on ${createdDateLabel}`}
-                  </div>
-                )}
-              </>
-            )}
-
-            {msgs.length === 0 && (
-              <p className="chat-thread-empty-note">
-                No messages yet — send a note below to kick things off.
-              </p>
-            )}
-          </div>
+          {msgs.length === 0 && (
+            <p className="chat-thread-empty-note chat-thread-empty-state">
+              No messages yet — send a note below to kick things off.
+            </p>
+          )}
 
           {grouped.map((group) => (
             <div key={group.date}>
@@ -3004,6 +2938,24 @@ export function ChatPage() {
     return map
   }, [taskAutocompleteItems])
 
+  const creatorName = useMemo(() => {
+    if (!activeChannel?.createdById) return null
+    return (
+      mentionMembers.find((m) => m.id === activeChannel.createdById)?.displayName ??
+      activeChannel.members.find((cm) => cm.user.id === activeChannel.createdById)?.user.displayName ??
+      null
+    )
+  }, [activeChannel, mentionMembers])
+
+  const createdDateLabel = useMemo(() => {
+    if (!activeChannel?.createdAt) return null
+    return new Date(activeChannel.createdAt).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+  }, [activeChannel?.createdAt])
+
   useEffect(() => {
     setEditingTopic(false)
     setSavingTopic(false)
@@ -3069,115 +3021,140 @@ export function ChatPage() {
       {/* ── Main area (fills full workspace shell) ── */}
       {activeChannel ? (
         <div className="chat-main">
-          {/* Header */}
-          <div className="chat-header">
-            <div className="chat-header-left">
-              <span className="chat-header-icon">
-                <ChannelIcon type={activeChannel.type} size={15} />
-              </span>
-              <span className="chat-header-name">
-                {activeChannelName.replace(/^#+/, '')}
-              </span>
-              {activeChannel.type !== 'DIRECT' && (
-                <>
-                  <span className="chat-header-sep" aria-hidden="true">·</span>
-                  {editingTopic ? (
-                    <input
-                      ref={topicInputRef}
-                      type="text"
-                      className="chat-header-topic-input"
-                      value={topicDraft}
-                      maxLength={300}
-                      placeholder="Add a topic… (Enter to save, Esc to cancel)"
-                      disabled={savingTopic}
-                      onChange={(e) => setTopicDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          void saveTopicEdit()
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          setEditingTopic(false)
-                        }
-                      }}
-                      onBlur={cancelTopicEdit}
-                      autoFocus
-                      aria-label="Channel topic"
-                    />
+          {/* Unified pinned header */}
+          {(() => {
+            const isDM = activeChannel.type === 'DIRECT'
+            const cleanChannelTitle = activeChannelName.replace(/^#+/, '')
+            return (
+              <div className="chat-header">
+                <div className="chat-header-main">
+                  <div className="chat-header-title-row">
+                    <div className="chat-channel-intro-icon">
+                      {isDM ? (
+                        <AtSign size={14} strokeWidth={1.85} />
+                      ) : (
+                        <ChannelIcon type={activeChannel.type} size={14} />
+                      )}
+                    </div>
+                    <h1 className="chat-header-name">
+                      {isDM ? cleanChannelTitle : `#${cleanChannelTitle}`}
+                    </h1>
+                  </div>
+
+                  {isDM ? (
+                    <p className="chat-header-dm-note">
+                      Direct messages with {cleanChannelTitle} are private between you two.
+                    </p>
                   ) : (
-                    <div className="chat-header-topic-wrap">
-                      <button
-                        type="button"
-                        className={`chat-header-topic-btn${activeChannel.description ? '' : ' empty'}`}
-                        onClick={openTopicEditor}
-                        title={activeChannel.description ? `${activeChannel.description} (click to edit)` : 'Add a topic'}
-                      >
-                        <span className="chat-header-topic-text">
-                          {activeChannel.description || 'Add a topic'}
-                        </span>
-                        <Edit3 size={11} strokeWidth={1.85} className="chat-header-topic-edit-icon" />
-                      </button>
-                      {topicError && (
-                        <div className="chat-header-topic-error" role="alert">
-                          <span>{topicError}</span>
+                    <div className="chat-header-topic-row">
+                      {editingTopic ? (
+                        <input
+                          ref={topicInputRef}
+                          type="text"
+                          className="chat-header-topic-input"
+                          value={topicDraft}
+                          maxLength={300}
+                          placeholder="Add a description… (Enter to save, Esc to cancel)"
+                          disabled={savingTopic}
+                          onChange={(e) => setTopicDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              void saveTopicEdit()
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setEditingTopic(false)
+                            }
+                          }}
+                          onBlur={cancelTopicEdit}
+                          autoFocus
+                          aria-label="Channel description"
+                        />
+                      ) : (
+                        <div className="chat-header-topic-wrap">
                           <button
                             type="button"
-                            className="chat-header-topic-error-dismiss"
-                            onClick={() => setTopicError(null)}
-                            aria-label="Dismiss error"
+                            className={`chat-header-topic-btn${activeChannel.description ? '' : ' empty'}`}
+                            onClick={openTopicEditor}
+                            title={
+                              activeChannel.description
+                                ? `${activeChannel.description} (click to edit)`
+                                : 'Add a description'
+                            }
                           >
-                            <X size={11} strokeWidth={2} />
+                            <span className="chat-header-topic-text">
+                              {activeChannel.description || 'Add a description'}
+                            </span>
+                            <Edit3 size={11} strokeWidth={1.85} className="chat-header-topic-edit-icon" />
                           </button>
+                          {topicError && (
+                            <div className="chat-header-topic-error" role="alert">
+                              <span>{topicError}</span>
+                              <button
+                                type="button"
+                                className="chat-header-topic-error-dismiss"
+                                onClick={() => setTopicError(null)}
+                                aria-label="Dismiss error"
+                              >
+                                <X size={11} strokeWidth={2} />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
                   )}
-                </>
-              )}
-            </div>
-            <div className="chat-header-actions">
-              <span
-                className="chat-header-members"
-                title={activeChannel.members.map((m) => m.user?.displayName).filter(Boolean).join(', ') || undefined}
-              >
-                <Users size={13} strokeWidth={1.75} />
-                <span>
-                  {activeChannel.members.length} {activeChannel.members.length === 1 ? 'member' : 'members'}
-                </span>
-              </span>
-              {/* Open Project Tasks cross-link — only for non-DM channels */}
-              {activeChannel.type !== 'DIRECT' && (
-                <button
-                  type="button"
-                  className="chat-header-tasks-btn"
-                  onClick={handleViewTasks}
-                  title={matchedProject ? `Open tasks in ${matchedProject.name}` : 'Open tasks'}
-                >
-                  <CheckSquare size={13} strokeWidth={1.75} />
-                  {matchedProject ? (
-                    <>
-                      <span className="chat-header-tasks-label-full">{matchedProject.name} tasks</span>
-                      <span className="chat-header-tasks-label-short">Open tasks</span>
-                    </>
-                  ) : (
-                    <span>Open tasks</span>
+
+                  {!isDM && createdDateLabel && (
+                    <div className="chat-header-meta">
+                      {creatorName
+                        ? `Created by ${creatorName} on ${createdDateLabel}`
+                        : `Created on ${createdDateLabel}`}
+                    </div>
                   )}
-                </button>
-              )}
-            </div>
-          </div>
+                </div>
+
+                <div className="chat-header-actions">
+                  <span
+                    className="chat-header-members"
+                    title={activeChannel.members.map((m) => m.user?.displayName).filter(Boolean).join(', ') || undefined}
+                  >
+                    <Users size={13} strokeWidth={1.75} />
+                    <span>
+                      {activeChannel.members.length} {activeChannel.members.length === 1 ? 'member' : 'members'}
+                    </span>
+                  </span>
+                  {!isDM && (
+                    <button
+                      type="button"
+                      className="chat-header-tasks-btn"
+                      onClick={handleViewTasks}
+                      title={matchedProject ? `Open tasks in ${matchedProject.name}` : 'Open tasks'}
+                    >
+                      <CheckSquare size={13} strokeWidth={1.75} />
+                      {matchedProject ? (
+                        <>
+                          <span className="chat-header-tasks-label-full">{matchedProject.name} tasks</span>
+                          <span className="chat-header-tasks-label-short">Open tasks</span>
+                        </>
+                      ) : (
+                        <span>Open tasks</span>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
 
           {/* Messages */}
           <MessageThread
             channel={activeChannel}
-            channelName={activeChannelName}
             onCreateTask={(m) => setMsgToTaskSource(m)}
             onOpenThread={(parentId) => openThread(parentId)}
-            onEditTopic={openTopicEditor}
             linkedTasksByMsgId={linkedTasksByMsgId}
             taskStatusById={taskStatusById}
-            members={mentionMembers}
             mentionNames={mentionNames}
             currentUserName={user?.displayName}
           />
