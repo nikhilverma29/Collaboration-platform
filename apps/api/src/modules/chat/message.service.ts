@@ -10,6 +10,14 @@ const messageInclude = {
   },
   file: true,
   _count: { select: { replies: true } },
+  replies: {
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+    select: {
+      createdAt: true,
+      author: { select: { id: true, displayName: true, avatarUrl: true } },
+    },
+  },
 } as const;
 
 export class MessageService {

@@ -36,6 +36,11 @@ export interface UploadedChatFile {
   storagePath?: string
 }
 
+export interface ChatMessageReplyPreview {
+  createdAt: string
+  author: { id: string; displayName: string; avatarUrl?: string | null }
+}
+
 export interface ChatMessage {
   id: string
   workspaceId: string
@@ -50,6 +55,7 @@ export interface ChatMessage {
   file?: { id: string; name: string; size: number; mimeType: string } | null
   reactions: MessageReaction[]
   _count?: { replies: number }
+  replies?: ChatMessageReplyPreview[]
   createdAt: string
   updatedAt: string
 }

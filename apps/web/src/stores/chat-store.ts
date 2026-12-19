@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { channelsApi, messagesApi } from '@/lib/chat-api'
-import type { Channel, ChatMessage } from '@/lib/chat-api'
+import type { Channel, ChatMessage, ChatMessageReplyPreview } from '@/lib/chat-api'
 import { getSocket, connectSocket } from '@/lib/socket'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -30,7 +30,8 @@ function patchParentReplyCount(
   messagesByChannel: Record<string, ChatMessage[]>,
   channelId: string,
   parentId: string,
-  updater: (currentCount: number) => number
+  updater: (currentCount: number) => number,
+  latestReply?: ChatMessageReplyPreview
 ): Record<string, ChatMessage[]> {
   const list = messagesByChannel[channelId]
   if (!list || !list.some((m) => m.id === parentId)) {
@@ -46,6 +47,7 @@ function patchParentReplyCount(
               ...m._count,
               replies: Math.max(0, updater(m._count?.replies ?? 0)),
             },
+            ...(latestReply ? { replies: [latestReply] } : {}),
           }
         : m
     ),
@@ -386,12 +388,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const mergedReplies = mergeUniqueMessages(fetched, optimisticOrLive)
         let nextMessagesByChannel = s.messagesByChannel
         const channelId = mergedReplies[0]?.channelId ?? fetched[0]?.channelId
+        const latestReplyMsg = mergedReplies[mergedReplies.length - 1]
         if (channelId) {
           nextMessagesByChannel = patchParentReplyCount(
             nextMessagesByChannel,
             channelId,
             messageId,
-            () => mergedReplies.length
+            () => mergedReplies.length,
+            latestReplyMsg
+              ? { createdAt: latestReplyMsg.createdAt, author: latestReplyMsg.author }
+              : undefined
           )
         }
         return {
@@ -558,9 +564,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
               }
             : s.repliesByParentId
 
+        const latestReply: ChatMessageReplyPreview = {
+          createdAt: msg.createdAt,
+          author: msg.author,
+        }
         const nextMessagesByChannel = alreadyCounted
-          ? s.messagesByChannel
-          : patchParentReplyCount(s.messagesByChannel, msg.channelId, parentId, (n) => n + 1)
+          ? patchParentReplyCount(s.messagesByChannel, msg.channelId, parentId, (n) => n, latestReply)
+          : patchParentReplyCount(s.messagesByChannel, msg.channelId, parentId, (n) => n + 1, latestReply)
 
         if (
           nextRepliesByParentId === s.repliesByParentId &&
