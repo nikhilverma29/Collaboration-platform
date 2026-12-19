@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  User, Building2, Users, ChevronRight, Check,
+  User, Building2, Users, ChevronRight, ChevronDown, Check,
   Loader2, AlertCircle, Copy, CheckCheck, Trash2,
-  Shield, Crown, Eye, EyeOff, X, Link2, RotateCcw, Lock, LogOut,
+  ShieldCheck, Crown, Briefcase, Eye, EyeOff, X, Link2, RotateCcw, Lock, LogOut,
 } from 'lucide-react'
 import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
@@ -36,27 +36,24 @@ const ROLE_RANK: Record<string, number> = {
 }
 
 function RoleIcon({ role }: { role: string }) {
-  if (role === 'OWNER') return <Crown size={11} strokeWidth={2} style={{ color: 'var(--priority-high)' }} />
-  if (role === 'ADMIN') return <Shield size={11} strokeWidth={2} style={{ color: 'var(--accent-brand)' }} />
-  return <Eye size={11} strokeWidth={2} style={{ color: 'var(--text-tertiary)' }} />
+  if (role === 'OWNER') return <Crown size={11} strokeWidth={2} />
+  if (role === 'ADMIN') return <ShieldCheck size={11} strokeWidth={2} />
+  if (role === 'MANAGER') return <Briefcase size={11} strokeWidth={2} />
+  return <User size={11} strokeWidth={2} />
 }
 
 function RoleBadge({ role }: { role: string }) {
-  const colors: Record<string, string> = {
-    OWNER:   'var(--priority-high)',
-    ADMIN:   'var(--accent-brand)',
-    MANAGER: 'var(--priority-medium)',
-    EMPLOYEE:'var(--text-tertiary)',
-  }
-  const color = colors[role] ?? 'var(--text-tertiary)'
+  const tone =
+    role === 'OWNER'
+      ? 'owner'
+      : role === 'ADMIN'
+        ? 'admin'
+        : role === 'MANAGER'
+          ? 'manager'
+          : 'employee'
   const label = ROLE_LABELS[role] ?? (role.charAt(0) + role.slice(1).toLowerCase())
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
-      fontSize: '0.5625rem', fontWeight: 600, letterSpacing: '0.03em',
-      padding: '0.125rem 0.375rem', borderRadius: '0.25rem',
-      background: `${color}14`, color,
-    }}>
+    <span className={`settings-role-badge ${tone}`}>
       <RoleIcon role={role} />
       {label}
     </span>
@@ -393,31 +390,15 @@ function InviteShareCard() {
         {regenStatus && <StatusBanner type={regenStatus.type} message={regenStatus.msg} />}
         <div className="settings-field">
           <label className="settings-label">Invite Link</label>
-          <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
-            <div
-              title={inviteLink || undefined}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                padding: '0.625rem 0.875rem',
-                background: 'var(--surface-1)',
-                border: '1px solid var(--border-zone)',
-                borderRadius: '0.4375rem',
-                fontFamily: 'monospace',
-                fontSize: '0.8125rem',
-                color: 'var(--text-primary)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
+          <div className="settings-copy-row">
+            <div className="settings-invite-value" title={inviteLink || undefined}>
               {inviteLink || '—'}
             </div>
             <button
-              className="settings-btn primary"
+              type="button"
+              className="settings-btn primary settings-invite-btn"
               onClick={copyInviteLink}
               disabled={!inviteLink}
-              style={{ flexShrink: 0, minWidth: '6.75rem' }}
             >
               {copiedLink ? <CheckCheck size={13} strokeWidth={2.5} /> : <Link2 size={13} strokeWidth={1.75} />}
               {copiedLink ? 'Copied!' : 'Copy Link'}
@@ -427,44 +408,36 @@ function InviteShareCard() {
 
         <div className="settings-field">
           <label className="settings-label">Invite Code</label>
-          <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
-            <div style={{
-              flex: 1,
-              minWidth: 0,
-              padding: '0.625rem 0.875rem',
-              background: 'var(--surface-1)',
-              border: '1px solid var(--border-zone)',
-              borderRadius: '0.4375rem',
-              fontFamily: 'monospace',
-              fontSize: '1rem',
-              fontWeight: 700,
-              letterSpacing: '0.15em',
-              color: 'var(--accent-brand)',
-            }}>
+          <div className="settings-copy-row">
+            <div className="settings-invite-value code">
               {inviteCode || '—'}
             </div>
             <button
-              className="settings-btn secondary"
+              type="button"
+              className="settings-btn secondary settings-invite-btn"
               onClick={copyInviteCode}
               disabled={!inviteCode}
-              style={{ flexShrink: 0, minWidth: '6.75rem' }}
             >
               {copiedCode ? <CheckCheck size={13} strokeWidth={2.5} style={{ color: 'var(--success)' }} /> : <Copy size={13} strokeWidth={1.75} />}
               {copiedCode ? 'Copied!' : 'Copy Code'}
             </button>
           </div>
+          <p className="settings-hint">
+            Anyone with this link joins as a Member. Links stay active until regenerated.
+          </p>
         </div>
       </div>
 
       {canRegenerate && (
-        <div className="settings-card-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.625rem' }}>
+        <div className="settings-card-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
           {confirmRegenerate ? (
             <>
-              <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-                Rotating will invalidate the current invite link immediately.
+              <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45, flex: '1 1 16rem' }}>
+                This immediately invalidates the current invite link and code. Anyone who hasn&apos;t joined yet will need the new one.
               </span>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexShrink: 0 }}>
                 <button
+                  type="button"
                   className="settings-btn secondary"
                   onClick={() => setConfirmRegenerate(false)}
                   disabled={regenerating}
@@ -472,7 +445,8 @@ function InviteShareCard() {
                   Cancel
                 </button>
                 <button
-                  className="settings-btn primary"
+                  type="button"
+                  className="settings-btn danger"
                   onClick={handleRegenerate}
                   disabled={regenerating}
                 >
@@ -485,14 +459,15 @@ function InviteShareCard() {
             </>
           ) : (
             <button
-              className="settings-btn secondary"
+              type="button"
+              className="settings-btn danger-outline"
               onClick={() => {
                 setRegenStatus(null)
                 setConfirmRegenerate(true)
               }}
             >
               <RotateCcw size={13} strokeWidth={1.75} />
-              Regenerate Link
+              Regenerate Link &amp; Code
             </button>
           )}
         </div>
@@ -506,23 +481,27 @@ function WorkspaceSection() {
   const workspace = tenant?.workspace
   const actorRole = tenant?.role ?? 'EMPLOYEE'
   const canEditWorkspace = actorRole === 'OWNER' || actorRole === 'ADMIN'
-  const canInvite = actorRole === 'OWNER' || actorRole === 'ADMIN' || actorRole === 'MANAGER'
 
-  const [name,    setName]   = useState(workspace?.name ?? '')
-  const [saving,  setSaving]  = useState(false)
-  const [status,  setStatus]  = useState<{ type: 'success'|'error'; msg: string } | null>(null)
+  const [name,       setName]       = useState(workspace?.name ?? '')
+  const [saving,     setSaving]     = useState(false)
+  const [status,     setStatus]     = useState<{ type: 'success'|'error'; msg: string } | null>(null)
+  const [copiedSlug, setCopiedSlug] = useState(false)
+  const [copiedId,   setCopiedId]   = useState(false)
 
   useEffect(() => {
     setName(workspace?.name ?? '')
   }, [workspace?.name])
 
+  const trimmedName = name.trim()
+  const isNameDirty = trimmedName.length > 0 && trimmedName !== (workspace?.name ?? '').trim()
+
   const save = async () => {
-    if (!canEditWorkspace || !name.trim() || !workspace) return
+    if (!canEditWorkspace || !isNameDirty || !workspace) return
     setSaving(true); setStatus(null)
     try {
-      await workspaceSettingsApi.update(workspace.id, { name: name.trim() })
+      await workspaceSettingsApi.update(workspace.id, { name: trimmedName })
       if (tenant) {
-        setTenant({ ...tenant, workspace: { ...workspace, name: name.trim() } })
+        setTenant({ ...tenant, workspace: { ...workspace, name: trimmedName } })
       }
       setStatus({ type: 'success', msg: 'Workspace name updated' })
     } catch (e: any) {
@@ -530,54 +509,98 @@ function WorkspaceSection() {
     } finally { setSaving(false) }
   }
 
+  const copySlug = () => {
+    if (!workspace?.slug) return
+    navigator.clipboard.writeText(workspace.slug)
+    setCopiedSlug(true)
+    setTimeout(() => setCopiedSlug(false), 2000)
+  }
+
+  const copyWorkspaceId = () => {
+    if (!workspace?.id) return
+    navigator.clipboard.writeText(workspace.id)
+    setCopiedId(true)
+    setTimeout(() => setCopiedId(false), 2000)
+  }
+
   return (
     <div className="settings-sections">
       <div className="settings-card">
         <div className="settings-card-header">
-          <h3 className="settings-card-title">Workspace Settings</h3>
-          <p className="settings-card-desc">Manage your workspace name and general configuration.</p>
+          <h3 className="settings-card-title">General details</h3>
+          <p className="settings-card-desc">Manage your workspace name, slug, and unique identifier.</p>
         </div>
         <div className="settings-card-body">
           {status && <StatusBanner type={status.type} message={status.msg} />}
           <div className="settings-field">
-            <label className="settings-label">Workspace Name</label>
+            <label className="settings-label" htmlFor="ws-settings-name">Workspace Name</label>
             <input
+              id="ws-settings-name"
               className="settings-input"
               value={name}
               disabled={!canEditWorkspace}
               onChange={e => setName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && canEditWorkspace && save()}
+              onKeyDown={e => e.key === 'Enter' && canEditWorkspace && isNameDirty && save()}
               placeholder="Workspace name"
-              style={!canEditWorkspace ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
             />
           </div>
           <div className="settings-field">
-            <label className="settings-label">Workspace Slug</label>
-            <input className="settings-input" value={workspace?.slug ?? ''} disabled
-              style={{ opacity: 0.6, cursor: 'not-allowed', fontFamily: 'monospace', fontSize: '0.8125rem' }} />
+            <label className="settings-label" htmlFor="ws-settings-slug">Workspace Slug</label>
+            <div className="settings-copy-row">
+              <input
+                id="ws-settings-slug"
+                className="settings-input"
+                value={workspace?.slug ?? ''}
+                disabled
+                style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: '13px' }}
+              />
+              <button
+                type="button"
+                className="settings-btn secondary settings-copy-btn"
+                onClick={copySlug}
+                disabled={!workspace?.slug}
+              >
+                {copiedSlug ? <CheckCheck size={13} strokeWidth={2.5} style={{ color: 'var(--success)' }} /> : <Copy size={13} strokeWidth={1.75} />}
+                {copiedSlug ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
             <p className="settings-hint">Slug is permanent and cannot be changed.</p>
           </div>
           <div className="settings-field">
-            <label className="settings-label">Workspace ID</label>
-            <input className="settings-input" value={workspace?.id ?? ''} disabled
-              style={{ opacity: 0.6, cursor: 'not-allowed', fontFamily: 'monospace', fontSize: '0.75rem' }} />
+            <label className="settings-label" htmlFor="ws-settings-id">Workspace ID</label>
+            <div className="settings-copy-row">
+              <input
+                id="ws-settings-id"
+                className="settings-input"
+                value={workspace?.id ?? ''}
+                disabled
+                style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: '12.5px' }}
+              />
+              <button
+                type="button"
+                className="settings-btn secondary settings-copy-btn"
+                onClick={copyWorkspaceId}
+                disabled={!workspace?.id}
+              >
+                {copiedId ? <CheckCheck size={13} strokeWidth={2.5} style={{ color: 'var(--success)' }} /> : <Copy size={13} strokeWidth={1.75} />}
+                {copiedId ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
           </div>
         </div>
         <div className="settings-card-footer">
           {canEditWorkspace ? (
-            <button className="settings-btn primary" onClick={save} disabled={saving || !name.trim()}>
+            <button className="settings-btn primary" onClick={save} disabled={saving || !isNameDirty}>
               {saving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
               Save Changes
             </button>
           ) : (
-            <p style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)', margin: 0 }}>
+            <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: 0 }}>
               Only workspace Admins and the Owner can edit workspace settings.
             </p>
           )}
         </div>
       </div>
-
-      {canInvite && <InviteShareCard />}
     </div>
   )
 }
@@ -650,13 +673,13 @@ function MembersSection() {
         <div className="settings-card-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
-              <h3 className="settings-card-title">Members</h3>
+              <h3 className="settings-card-title">Team directory</h3>
               <p className="settings-card-desc">{members.length} {members.length === 1 ? 'person' : 'people'} in this workspace.</p>
             </div>
           </div>
         </div>
 
-        {error && <div style={{ padding: '0 1rem' }}><StatusBanner type="error" message={error} /></div>}
+        {error && <div style={{ padding: '0.75rem 1.25rem 0' }}><StatusBanner type="error" message={error} /></div>}
 
         <div className="settings-member-list">
           {members.map(member => {
@@ -670,63 +693,60 @@ function MembersSection() {
               <div key={member.id} className="settings-member-row">
                 <Avatar name={member.displayName} size={34} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: 500, color: 'var(--text-primary)' }}>
                       {member.displayName}
                     </span>
                     {isSelf && (
-                      <span style={{ fontSize: '0.5625rem', fontWeight: 600, padding: '0.0625rem 0.3125rem', borderRadius: '0.25rem', background: 'var(--surface-hover)', color: 'var(--text-tertiary)' }}>
+                      <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '1px 5px', borderRadius: '0.25rem', background: 'var(--surface-hover)', color: 'var(--text-secondary)' }}>
                         You
                       </span>
                     )}
-                    <RoleBadge role={member.role} />
+                    {!canChangeRole && <RoleBadge role={member.role} />}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '0.0625rem' }}>
                     {member.email}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                <div className="settings-member-meta-right">
                   {canChangeRole && (
-                    <select
-                      value={member.role}
-                      disabled={updatingRole === member.id}
-                      onChange={e => changeMemberRole(member, e.target.value)}
-                      aria-label={`Role for ${member.displayName}`}
-                      style={{
-                        background: 'var(--surface-1)',
-                        color: 'var(--text-primary)',
-                        border: '1px solid var(--border-zone)',
-                        borderRadius: '0.375rem',
-                        padding: '0.25rem 0.5rem',
-                        fontSize: '0.75rem',
-                        fontWeight: 500,
-                        cursor: updatingRole === member.id ? 'wait' : 'pointer',
-                        opacity: updatingRole === member.id ? 0.6 : 1,
-                      }}
-                    >
-                      {assignableRoles.map(r => (
-                        <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="settings-role-select-wrap">
+                      <select
+                        className="settings-role-select"
+                        value={member.role}
+                        disabled={updatingRole === member.id}
+                        onChange={e => changeMemberRole(member, e.target.value)}
+                        aria-label={`Role for ${member.displayName}`}
+                      >
+                        {assignableRoles.map(r => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={13} strokeWidth={1.9} className="settings-role-select-chevron" aria-hidden="true" />
+                    </div>
                   )}
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                  <span className="settings-member-joined">
                     Joined {new Date(member.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
                   </span>
-                  {canRemove && (
-                    removing === member.id ? (
-                      <Loader2 size={14} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-tertiary)' }} />
-                    ) : (
-                      <button
-                        className="settings-member-remove"
-                        onClick={() => setConfirmRemove(member)}
-                        title="Remove from workspace"
-                      >
-                        <Trash2 size={13} strokeWidth={1.75} />
-                      </button>
-                    )
-                  )}
+                  <div className="settings-member-action-slot">
+                    {canRemove && (
+                      removing === member.id ? (
+                        <Loader2 size={14} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite', color: 'var(--text-secondary)' }} />
+                      ) : (
+                        <button
+                          type="button"
+                          className="settings-member-remove"
+                          onClick={() => setConfirmRemove(member)}
+                          title="Remove from workspace"
+                          aria-label={`Remove ${member.displayName}`}
+                        >
+                          <Trash2 size={13} strokeWidth={1.75} />
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
             )
@@ -772,14 +792,11 @@ function MembersSection() {
 // ---------------------------------------------------------------------------
 
 export function SettingsPage() {
-  const { tenant } = useAuthStore()
   const [section, setSection] = useState<SettingsSection>('profile')
-  const actorRole = tenant?.role ?? 'EMPLOYEE'
-  const canInvite = actorRole === 'OWNER' || actorRole === 'ADMIN' || actorRole === 'MANAGER'
 
   const NAV: { id: SettingsSection; label: string; icon: React.ElementType; desc: string }[] = [
     { id: 'profile',   label: 'Profile',   icon: User,      desc: 'Your name and password' },
-    { id: 'workspace', label: 'Workspace', icon: Building2, desc: canInvite ? 'Name and invite code' : 'Workspace details' },
+    { id: 'workspace', label: 'Workspace', icon: Building2, desc: 'Name, slug, and ID' },
     { id: 'members',   label: 'Members',   icon: Users,     desc: 'Manage team access' },
   ]
 

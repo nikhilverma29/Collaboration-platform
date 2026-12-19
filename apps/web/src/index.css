@@ -4265,6 +4265,167 @@ html.dark .topbar {
 .settings-btn.secondary { background: var(--surface-hover); color: var(--text-secondary); border: 1px solid var(--border-card); }
 .settings-btn.secondary:hover:not(:disabled) { background: var(--surface-active); color: var(--text-primary); }
 .settings-btn.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+.settings-btn.danger-outline {
+  background: transparent;
+  color: var(--error);
+  border: 1px solid rgba(220, 38, 38, 0.32);
+}
+.dark .settings-btn.danger-outline {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+.settings-btn.danger-outline:hover:not(:disabled) {
+  background: var(--error-subtle);
+  border-color: var(--error);
+}
+.settings-btn.danger {
+  background: var(--error);
+  color: #ffffff;
+  border: 1px solid transparent;
+}
+.settings-btn.danger:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+.settings-btn.danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── Copy / Invite aligned rows ── */
+.settings-copy-row {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+.settings-copy-btn {
+  height: 2.5rem;
+  width: 6.75rem;
+  min-width: 6.75rem;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.settings-invite-value {
+  flex: 1;
+  min-width: 0;
+  height: 2.5rem;
+  padding: 0 0.875rem;
+  display: flex;
+  align-items: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border-zone);
+  border-radius: 0.4375rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-invite-value.code {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-primary);
+}
+
+.settings-invite-btn {
+  height: 2.5rem;
+  width: 7.75rem;
+  min-width: 7.75rem;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+/* ── Role badges (matching /workspace-select palette) ── */
+.settings-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2.5px 6px;
+  border-radius: 0.3125rem;
+  flex-shrink: 0;
+}
+.settings-role-badge.owner {
+  background: var(--tag-amber-bg);
+  color: var(--tag-amber-text);
+}
+.settings-role-badge.admin {
+  background: var(--tag-sky-bg);
+  color: var(--tag-sky-text);
+}
+.settings-role-badge.manager {
+  background: var(--tag-emerald-bg);
+  color: var(--tag-emerald-text);
+}
+.settings-role-badge.employee {
+  background: var(--tag-slate-bg);
+  color: var(--tag-slate-text);
+}
+
+/* ── Role dropdown ── */
+.settings-role-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.settings-role-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 1.875rem;
+  padding: 0 1.75rem 0 0.625rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  color-scheme: light;
+  transition: border-color var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard);
+}
+.dark .settings-role-select {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.10);
+  color-scheme: dark;
+}
+.settings-role-select:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+.settings-role-select:focus-visible {
+  border-color: var(--accent-brand);
+  box-shadow: 0 0 0 2px var(--accent-ghost);
+}
+.settings-role-select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.settings-role-select option {
+  background: #ffffff;
+  color: #111827;
+}
+.dark .settings-role-select option {
+  background: #1a1a1a;
+  color: #f3f4f6;
+}
+
+.settings-role-select-chevron {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
 
 /* ── Member list ── */
 .settings-member-list {
@@ -4275,16 +4436,40 @@ html.dark .topbar {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 1.125rem;
+  padding: 0.75rem 1.25rem;
   border-bottom: 1px solid var(--border-subtle);
   transition: background var(--duration-fast) var(--ease-standard);
 }
 .settings-member-row:last-child { border-bottom: none; }
 .settings-member-row:hover { background: var(--surface-hover); }
 
+.settings-member-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+.settings-member-joined {
+  width: 6.75rem;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.settings-member-action-slot {
+  width: 1.75rem;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .settings-member-remove {
-  width: 1.625rem;
-  height: 1.625rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 0.3125rem;
   border: 1px solid transparent;
   background: transparent;
@@ -4292,13 +4477,13 @@ html.dark .topbar {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-disabled);
+  color: var(--text-secondary);
   transition: all var(--duration-fast) var(--ease-standard);
   opacity: 0;
 }
 .settings-member-row:hover .settings-member-remove { opacity: 1; }
 .settings-member-remove:hover {
-  background: var(--accent-ghost);
+  background: var(--error-subtle);
   border-color: var(--error);
   color: var(--error);
 }
