@@ -1,5 +1,19 @@
+import crypto from "node:crypto";
 import { prisma } from "../../lib/db";
-import { CreateWorkspaceInput, JoinWorkspaceInput } from "@syncra/validators";
+import { CreateWorkspaceInput, JoinWorkspaceInput, UpdateMemberRoleInput } from "@syncra/validators";
+
+const ROLE_RANK: Record<string, number> = {
+  EMPLOYEE: 1,
+  MANAGER: 2,
+  ADMIN: 3,
+  OWNER: 4,
+};
+
+class WorkspaceActionError extends Error {
+  constructor(message: string, public readonly statusCode = 400) {
+    super(message);
+  }
+}
 
 export type WorkspaceMembership = {
   workspaceId: string;
@@ -115,7 +129,9 @@ export class WorkspaceService {
     return memberships.map(m => ({
       role: m.role,
       joinedAt: m.joinedAt,
-      workspace: m.workspace
+      workspace: m.role === "EMPLOYEE"
+        ? { ...m.workspace, inviteCode: undefined }
+        : m.workspace,
     }));
   }
   /**
@@ -186,13 +202,111 @@ export class WorkspaceService {
   }
 
   /**
-   * Remove a member from the workspace.
+   * Update a member's workspace role with strict hierarchy enforcement:
+   * - Cannot modify self or OWNER
+   * - Actor's rank must exceed target's current rank AND new role rank
    */
-  static async removeMember(workspaceId: string, userIdToRemove: string) {
-    // Prevent removing the owner
-    const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } });
-    if (workspace?.ownerId === userIdToRemove) {
-      throw new Error("Cannot remove the workspace owner");
+  static async updateMemberRole(
+    workspaceId: string,
+    actorId: string,
+    actorRole: string,
+    targetUserId: string,
+    newRole: UpdateMemberRoleInput["role"]
+  ) {
+    if (actorId === targetUserId) {
+      throw new WorkspaceActionError("You cannot change your own role", 403);
+    }
+
+    const [workspace, targetMembership] = await Promise.all([
+      prisma.workspace.findUnique({ where: { id: workspaceId }, select: { ownerId: true } }),
+      prisma.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: targetUserId } },
+        select: { role: true },
+      }),
+    ]);
+
+    if (!workspace) {
+      throw new WorkspaceActionError("Workspace not found", 404);
+    }
+    if (!targetMembership) {
+      throw new WorkspaceActionError("Member not found in this workspace", 404);
+    }
+    if (workspace.ownerId === targetUserId || targetMembership.role === "OWNER") {
+      throw new WorkspaceActionError("Cannot change the workspace owner's role", 403);
+    }
+
+    const actorRank = ROLE_RANK[actorRole] ?? 0;
+    const targetCurrentRank = ROLE_RANK[targetMembership.role] ?? 0;
+    const targetNewRank = ROLE_RANK[newRole] ?? 0;
+
+    if (actorRank <= targetCurrentRank) {
+      throw new WorkspaceActionError(
+        "Forbidden - You cannot change the role of a member with an equal or higher role",
+        403
+      );
+    }
+
+    if (actorRank <= targetNewRank) {
+      throw new WorkspaceActionError(
+        "Forbidden - You cannot assign a role equal to or higher than your own",
+        403
+      );
+    }
+
+    const updated = await prisma.workspaceMember.update({
+      where: { workspaceId_userId: { workspaceId, userId: targetUserId } },
+      data: { role: newRole },
+      select: { workspaceId: true, userId: true, role: true },
+    });
+
+    return {
+      fromRole: targetMembership.role,
+      toRole: newRole,
+      member: updated,
+    };
+  }
+
+  /**
+   * Remove a member from the workspace with strict hierarchy enforcement:
+   * - Cannot remove self or OWNER
+   * - Actor's rank must strictly exceed target's rank
+   */
+  static async removeMember(
+    workspaceId: string,
+    userIdToRemove: string,
+    actorId: string,
+    actorRole: string
+  ) {
+    if (actorId === userIdToRemove) {
+      throw new WorkspaceActionError("You cannot remove yourself from the workspace", 403);
+    }
+
+    const [workspace, targetMembership] = await Promise.all([
+      prisma.workspace.findUnique({ where: { id: workspaceId }, select: { ownerId: true } }),
+      prisma.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: userIdToRemove } },
+        select: { role: true },
+      }),
+    ]);
+
+    if (!workspace) {
+      throw new WorkspaceActionError("Workspace not found", 404);
+    }
+    if (!targetMembership) {
+      throw new WorkspaceActionError("Member not found in this workspace", 404);
+    }
+    if (workspace.ownerId === userIdToRemove || targetMembership.role === "OWNER") {
+      throw new WorkspaceActionError("Cannot remove the workspace owner", 403);
+    }
+
+    const actorRank = ROLE_RANK[actorRole] ?? 0;
+    const targetRank = ROLE_RANK[targetMembership.role] ?? 0;
+
+    if (actorRank <= targetRank) {
+      throw new WorkspaceActionError(
+        "Forbidden - You cannot remove a member with an equal or higher role",
+        403
+      );
     }
 
     await prisma.workspaceMember.delete({
@@ -200,6 +314,21 @@ export class WorkspaceService {
         workspaceId_userId: { workspaceId, userId: userIdToRemove }
       }
     });
+
+    return { removedUserId: userIdToRemove, removedRole: targetMembership.role };
+  }
+
+  /**
+   * Rotate the workspace invite code, immediately invalidating old invite links.
+   */
+  static async regenerateInviteCode(workspaceId: string): Promise<string> {
+    const inviteCode = crypto.randomBytes(8).toString("base64url");
+    const updated = await prisma.workspace.update({
+      where: { id: workspaceId },
+      data: { inviteCode },
+      select: { inviteCode: true },
+    });
+    return updated.inviteCode;
   }
 
   /**

@@ -1,5 +1,12 @@
 import { prisma } from "../../lib/db";
-import { CreateFolderInput, RenameFolderInput, MoveFolderInput } from "@syncra/validators";
+import {
+  CreateFolderInput,
+  RenameFolderInput,
+  MoveFolderInput,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  WorkspaceRole,
+} from "@syncra/validators";
 import { supabase, STORAGE_BUCKET } from "../../lib/supabase";
 
 export class FolderService {
@@ -133,12 +140,32 @@ export class FolderService {
 
   /**
    * Delete a folder and all its contents.
+   * Allowed for users with DOCUMENT_DELETE permission (OWNER/ADMIN/MANAGER) OR the folder creator.
    * First removes all descendant files from Supabase Storage to prevent ghost files,
    * then deletes the folder record (Prisma cascade handles the DB cleanup).
    */
-  static async delete(folderId: string, workspaceId: string) {
+  static async delete(folderId: string, workspaceId: string, actorId?: string, actorRole?: WorkspaceRole) {
     // Verify the folder exists and belongs to this workspace
-    await prisma.folder.findUniqueOrThrow({ where: { id: folderId, workspaceId } });
+    const folder = await prisma.folder.findFirst({
+      where: { id: folderId, workspaceId },
+      select: { id: true, createdById: true },
+    });
+
+    if (!folder) {
+      const err = new Error("Folder not found") as Error & { statusCode?: number };
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const canDeleteAny =
+      actorRole === WorkspaceRole.OWNER ||
+      (actorRole ? Boolean(ROLE_PERMISSIONS[actorRole]?.includes(PERMISSIONS.DOCUMENT_DELETE)) : false);
+
+    if (!canDeleteAny && folder.createdById !== actorId) {
+      const err = new Error("Forbidden - You can only delete folders you created") as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
 
     // Collect all storage paths before the DB cascade removes the records
     const storagePaths = await FolderService.collectDescendantStoragePaths(folderId);

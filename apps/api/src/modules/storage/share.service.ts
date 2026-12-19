@@ -1,5 +1,10 @@
 import { prisma } from "../../lib/db";
-import { CreateShareLinkInput } from "@syncra/validators";
+import {
+  CreateShareLinkInput,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  WorkspaceRole,
+} from "@syncra/validators";
 import { supabase, STORAGE_BUCKET } from "../../lib/supabase";
 
 export class ShareLinkService {
@@ -45,16 +50,35 @@ export class ShareLinkService {
 
   /**
    * Delete (revoke) a share link manually.
+   * Allowed for users with DOCUMENT_DELETE permission (OWNER/ADMIN/MANAGER) OR the share-link creator.
    */
-  static async delete(linkId: string, workspaceId: string) {
+  static async delete(linkId: string, workspaceId: string, actorId?: string, actorRole?: WorkspaceRole) {
     // We must ensure the user has access to the underlying file's workspace
-    const link = await prisma.shareLink.findUniqueOrThrow({
+    const link = await prisma.shareLink.findUnique({
       where: { id: linkId },
-      include: { file: true }
+      include: { file: { select: { workspaceId: true } } }
     });
 
+    if (!link) {
+      const err = new Error("Share link not found") as Error & { statusCode?: number };
+      err.statusCode = 404;
+      throw err;
+    }
+
     if (link.file.workspaceId !== workspaceId) {
-      throw new Error("Unauthorized");
+      const err = new Error("Forbidden - Share link does not belong to this workspace") as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const canDeleteAny =
+      actorRole === WorkspaceRole.OWNER ||
+      (actorRole ? Boolean(ROLE_PERMISSIONS[actorRole]?.includes(PERMISSIONS.DOCUMENT_DELETE)) : false);
+
+    if (!canDeleteAny && link.createdById !== actorId) {
+      const err = new Error("Forbidden - You can only revoke share links you created") as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
     }
 
     return prisma.shareLink.delete({

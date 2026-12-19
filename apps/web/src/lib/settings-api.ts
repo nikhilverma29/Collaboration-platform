@@ -48,6 +48,20 @@ export const workspaceSettingsApi = {
     await api.delete(`/workspaces/${workspaceId}/members/${userId}`)
   },
 
+  updateMemberRole: async (
+    workspaceId: string,
+    userId: string,
+    role: string
+  ): Promise<{ workspaceId: string; userId: string; role: string }> => {
+    const res = await api.patch(`/workspaces/${workspaceId}/members/${userId}/role`, { role })
+    return res.data.data
+  },
+
+  regenerateInviteCode: async (workspaceId: string): Promise<{ inviteCode: string }> => {
+    const res = await api.post(`/workspaces/${workspaceId}/invite-code/regenerate`)
+    return res.data.data
+  },
+
   // Join uses invite code — show the code to invite others
   getWorkspace: async (workspaceId: string): Promise<any> => {
     // Get from list since there's no single GET

@@ -11,3 +11,9 @@ export const joinWorkspaceSchema = z.object({
 });
 
 export type JoinWorkspaceInput = z.infer<typeof joinWorkspaceSchema>;
+
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(["ADMIN", "MANAGER", "EMPLOYEE"]),
+});
+
+export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;

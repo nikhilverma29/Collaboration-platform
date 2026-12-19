@@ -37,11 +37,25 @@ router.put(
   WorkspaceController.update
 );
 
+// Regenerate workspace invite code (OWNER/ADMIN only)
+router.post(
+  "/:workspaceId/invite-code/regenerate",
+  requireWorkspace,
+  requirePermission(PERMISSIONS.WORKSPACE_UPDATE),
+  WorkspaceController.regenerateInviteCode
+);
+
 // Dashboard summary
 router.get("/:workspaceId/summary", requireWorkspace, WorkspaceController.getSummary);
 
 // Members
 router.get("/:workspaceId/members", requireWorkspace, WorkspaceController.getMembers);
+router.patch(
+  "/:workspaceId/members/:userId/role",
+  requireWorkspace,
+  requirePermission(PERMISSIONS.MEMBER_ROLE_UPDATE),
+  WorkspaceController.updateMemberRole
+);
 router.delete(
   "/:workspaceId/members/:userId",
   requireWorkspace,

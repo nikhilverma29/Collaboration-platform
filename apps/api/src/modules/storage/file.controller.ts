@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { FileService } from "./file.service";
 import { SocketService } from "../socket/socket.service";
-import { SOCKET_EVENTS } from "@syncra/validators";
+import { SOCKET_EVENTS, WorkspaceRole } from "@syncra/validators";
 import { registerFileSchema, renameFileSchema, moveFileSchema } from "@syncra/validators";
 
 export class FileController {
@@ -125,9 +125,10 @@ export class FileController {
     try {
       const userId = req.user!.userId;
       const workspaceId = req.user!.workspaceId!;
+      const actorRole = req.user!.role as WorkspaceRole;
       const fileId = req.params.fileId as string;
 
-      await FileService.delete(fileId, workspaceId);
+      await FileService.delete(fileId, workspaceId, userId, actorRole);
 
       SocketService.broadcastToWorkspace(workspaceId, SOCKET_EVENTS.FILE_DELETED, {
         actorId: userId,
@@ -136,7 +137,8 @@ export class FileController {
 
       res.status(200).json({ success: true, data: { message: "File deleted" } });
     } catch (error: any) {
-      res.status(400).json({ success: false, error: error.message });
+      const status = typeof error?.statusCode === "number" ? error.statusCode : 400;
+      res.status(status).json({ success: false, error: error.message });
     }
   }
 }

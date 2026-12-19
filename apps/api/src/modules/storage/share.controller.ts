@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { ShareLinkService } from "./share.service";
-import { createShareLinkSchema } from "@syncra/validators";
+import { createShareLinkSchema, WorkspaceRole } from "@syncra/validators";
 
 export class ShareLinkController {
   
@@ -37,13 +37,16 @@ export class ShareLinkController {
 
   static async remove(req: Request, res: Response) {
     try {
+      const userId = req.user!.userId;
       const workspaceId = req.user!.workspaceId!;
+      const actorRole = req.user!.role as WorkspaceRole;
       const linkId = req.params.linkId as string;
 
-      await ShareLinkService.delete(linkId, workspaceId);
+      await ShareLinkService.delete(linkId, workspaceId, userId, actorRole);
       res.status(200).json({ success: true, data: { message: "Share link revoked" } });
     } catch (error: any) {
-      res.status(400).json({ success: false, error: error.message });
+      const status = typeof error?.statusCode === "number" ? error.statusCode : 400;
+      res.status(status).json({ success: false, error: error.message });
     }
   }
 

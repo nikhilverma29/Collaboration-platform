@@ -1,5 +1,13 @@
 import { prisma } from "../../lib/db";
-import { CreateTaskInput, UpdateTaskInput, MoveTaskInput, TaskFilterQuery } from "@syncra/validators";
+import {
+  CreateTaskInput,
+  UpdateTaskInput,
+  MoveTaskInput,
+  TaskFilterQuery,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  WorkspaceRole,
+} from "@syncra/validators";
 import { Prisma, TaskStatus } from "@prisma/client";
 import { deriveProjectKey } from "../../lib/project-key";
 
@@ -176,7 +184,7 @@ export class TaskService {
    */
   static async update(taskId: string, workspaceId: string, actorId: string, data: UpdateTaskInput) {
     return prisma.$transaction(async (tx) => {
-      const oldTask = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+      const oldTask = await tx.task.findUniqueOrThrow({ where: { id: taskId, workspaceId } });
 
       const task = await tx.task.update({
         where: { id: taskId, workspaceId },
@@ -237,28 +245,29 @@ export class TaskService {
    */
   static async move(taskId: string, workspaceId: string, actorId: string, data: MoveTaskInput) {
     return prisma.$transaction(async (tx) => {
-      const oldTask = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+      const oldTask = await tx.task.findUniqueOrThrow({ where: { id: taskId, workspaceId } });
 
       const newColumnId = data.columnId || oldTask.columnId;
       const changedColumn = oldTask.columnId !== newColumnId;
 
       let mappedStatus: TaskStatus | undefined;
       if (changedColumn) {
-        const targetColumn = await tx.column.findUnique({
-          where: { id: newColumnId },
+        const targetColumn = await tx.column.findFirst({
+          where: { id: newColumnId, board: { project: { workspaceId } } },
           select: { name: true },
         });
-        if (targetColumn) {
-          const lower = targetColumn.name.toLowerCase();
-          if (lower.includes("to do") || lower.includes("todo") || lower.includes("backlog")) {
-            mappedStatus = "TODO";
-          } else if (lower.includes("progress") || lower.includes("doing") || lower.includes("active")) {
-            mappedStatus = "IN_PROGRESS";
-          } else if (lower.includes("review") || lower.includes("testing") || lower.includes("qa")) {
-            mappedStatus = "IN_REVIEW";
-          } else if (lower.includes("done") || lower.includes("complete") || lower.includes("finish")) {
-            mappedStatus = "DONE";
-          }
+        if (!targetColumn) {
+          throw new Error("Target column not found in this workspace");
+        }
+        const lower = targetColumn.name.toLowerCase();
+        if (lower.includes("to do") || lower.includes("todo") || lower.includes("backlog")) {
+          mappedStatus = "TODO";
+        } else if (lower.includes("progress") || lower.includes("doing") || lower.includes("active")) {
+          mappedStatus = "IN_PROGRESS";
+        } else if (lower.includes("review") || lower.includes("testing") || lower.includes("qa")) {
+          mappedStatus = "IN_REVIEW";
+        } else if (lower.includes("done") || lower.includes("complete") || lower.includes("finish")) {
+          mappedStatus = "DONE";
         }
       }
 
@@ -302,8 +311,30 @@ export class TaskService {
 
   /**
    * Delete a task.
+   * Allowed for users with TASK_DELETE permission (OWNER/ADMIN/MANAGER) OR the task reporter.
    */
-  static async delete(taskId: string, workspaceId: string, actorId: string) {
+  static async delete(taskId: string, workspaceId: string, actorId: string, actorRole?: WorkspaceRole) {
+    const task = await prisma.task.findFirst({
+      where: { id: taskId, workspaceId },
+      select: { id: true, reporterId: true },
+    });
+
+    if (!task) {
+      const err = new Error("Task not found") as Error & { statusCode?: number };
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const canDeleteAny =
+      actorRole === WorkspaceRole.OWNER ||
+      (actorRole ? Boolean(ROLE_PERMISSIONS[actorRole]?.includes(PERMISSIONS.TASK_DELETE)) : false);
+
+    if (!canDeleteAny && task.reporterId !== actorId) {
+      const err = new Error("Forbidden - You can only delete tasks you created") as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
+
     // Delete cascades to TaskHistory automatically
     return prisma.task.delete({
       where: { id: taskId, workspaceId },

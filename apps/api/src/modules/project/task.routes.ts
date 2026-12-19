@@ -13,12 +13,12 @@ router.use(requireAuth, requireWorkspace);
 // Subtask direct operations
 router.patch(
   "/subtasks/:subtaskId",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_UPDATE),
   TaskController.toggleSubtask
 );
 router.delete(
   "/subtasks/:subtaskId",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_UPDATE),
   TaskController.deleteSubtask
 );
 
@@ -29,7 +29,7 @@ router.get("/", TaskController.list);
 router.get("/:taskId/subtasks", TaskController.listSubtasks);
 router.post(
   "/:taskId/subtasks",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_UPDATE),
   TaskController.createSubtask
 );
 
@@ -37,7 +37,7 @@ router.post(
 router.get("/:taskId/comments", TaskController.listComments);
 router.post(
   "/:taskId/comments",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_UPDATE),
   TaskController.createComment
 );
 
@@ -47,28 +47,27 @@ router.get("/:taskId", TaskController.getOne);
 // Create a new task
 router.post(
   "/",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_CREATE),
   TaskController.create
 );
 
 // Update a task (content, status, assignee, priority)
 router.put(
   "/:taskId",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_UPDATE),
   TaskController.update
 );
 
 // Move/reorder a task (drag and drop)
 router.post(
   "/:taskId/move",
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
+  requirePermission(PERMISSIONS.TASK_UPDATE),
   TaskController.move
 );
 
-// Delete a task completely
+// Delete a task (enforces TASK_DELETE permission OR task creator in controller/service)
 router.delete(
   "/:taskId",
-  requirePermission(PERMISSIONS.PROJECT_DELETE),
   TaskController.remove
 );
 

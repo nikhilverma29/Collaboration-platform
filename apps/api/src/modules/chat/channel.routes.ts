@@ -28,12 +28,8 @@ router.post(
   ChannelController.create
 );
 
-// Update a channel (rename/description)
-router.put(
-  "/:channelId",
-  requirePermission(PERMISSIONS.CHANNEL_UPDATE),
-  ChannelController.update
-);
+// Update a channel (rename/description; enforces CHANNEL_UPDATE OR creator in controller)
+router.put("/:channelId", ChannelController.update);
 
 // Archive a channel (soft-delete)
 router.post(

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { WorkspaceService } from "./workspace.service";
-import { createWorkspaceSchema, joinWorkspaceSchema } from "@syncra/validators";
+import { createWorkspaceSchema, joinWorkspaceSchema, updateMemberRoleSchema } from "@syncra/validators";
 import { signAccessToken } from "../../lib/jwt";
 import { getCookieOptions } from "../../lib/cookie";
 import { AuditService } from "../audit/audit.service";
@@ -116,8 +116,17 @@ export class WorkspaceController {
     try {
       const userId = req.user!.userId;
       const workspaceId = req.params.workspaceId as string;
-      const { name } = req.body;
-      
+      if (workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
+
+      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      if (name.length < 2) {
+        res.status(400).json({ success: false, error: "Workspace name must be at least 2 characters long" });
+        return;
+      }
+
       // All data access goes through the service — controller has no prisma import
       const { oldWorkspace, workspace } = await WorkspaceService.update(workspaceId, name);
       
@@ -132,13 +141,15 @@ export class WorkspaceController {
         }
       });
       
-      // Broadcast realtime event
+      // Broadcast realtime event without exposing inviteCode to EMPLOYEE listeners
+      const safeWorkspace = { ...workspace, inviteCode: undefined };
       SocketService.broadcastToWorkspace(workspaceId, SOCKET_EVENTS.WORKSPACE_UPDATED, {
         actorId: userId,
-        data: workspace
+        data: safeWorkspace
       });
-      
-      res.status(200).json({ success: true, data: workspace });
+
+      const responseWorkspace = req.user!.role === "EMPLOYEE" ? safeWorkspace : workspace;
+      res.status(200).json({ success: true, data: responseWorkspace });
     } catch (error: any) {
       res.status(400).json({ success: false, error: error.message });
     }
@@ -148,6 +159,10 @@ export class WorkspaceController {
    */
   static getSummary = async (req: Request, res: Response) => {
     try {
+      if (req.params.workspaceId && req.params.workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
       const summary = await WorkspaceService.getSummary(req.user!.workspaceId!);
       res.status(200).json({ success: true, data: summary });
     } catch (err: any) {
@@ -160,6 +175,10 @@ export class WorkspaceController {
    */
   static getMembers = async (req: Request, res: Response) => {
     try {
+      if (req.params.workspaceId && req.params.workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
       const members = await WorkspaceService.getMembers(req.user!.workspaceId!);
       res.status(200).json({ success: true, data: members });
     } catch (err: any) {
@@ -168,15 +187,114 @@ export class WorkspaceController {
   };
 
   /**
+   * Update a member's role with strict hierarchy enforcement.
+   */
+  static updateMemberRole = async (req: Request, res: Response) => {
+    try {
+      const workspaceId = req.params.workspaceId as string;
+      if (workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
+
+      const parsed = updateMemberRoleSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message ?? "Invalid role selection",
+        });
+        return;
+      }
+
+      const actorId = req.user!.userId;
+      const actorRole = req.user!.role!;
+      const targetUserId = req.params.userId as string;
+
+      const { fromRole, toRole, member } = await WorkspaceService.updateMemberRole(
+        workspaceId,
+        actorId,
+        actorRole,
+        targetUserId,
+        parsed.data.role
+      );
+
+      await AuditService.log({
+        workspaceId,
+        actorId,
+        action: "member.role_updated",
+        targetId: targetUserId,
+        metadata: { targetUserId, fromRole, toRole },
+      });
+
+      res.status(200).json({ success: true, data: member });
+    } catch (err: any) {
+      const status = typeof err?.statusCode === "number" ? err.statusCode : 400;
+      res.status(status).json({ success: false, error: err.message });
+    }
+  };
+
+  /**
    * Remove a member.
    */
   static removeMember = async (req: Request, res: Response) => {
     try {
-      const userId = req.params.userId as string;
-      await WorkspaceService.removeMember(req.user!.workspaceId!, userId);
+      const workspaceId = req.params.workspaceId as string;
+      if (workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
+
+      const actorId = req.user!.userId;
+      const actorRole = req.user!.role!;
+      const targetUserId = req.params.userId as string;
+
+      const { removedRole } = await WorkspaceService.removeMember(
+        workspaceId,
+        targetUserId,
+        actorId,
+        actorRole
+      );
+
+      await AuditService.log({
+        workspaceId,
+        actorId,
+        action: "member.removed",
+        targetId: targetUserId,
+        metadata: { targetUserId, removedRole },
+      });
+
       res.status(200).json({ success: true, data: null });
     } catch (err: any) {
-      res.status(400).json({ success: false, error: err.message });
+      const status = typeof err?.statusCode === "number" ? err.statusCode : 400;
+      res.status(status).json({ success: false, error: err.message });
+    }
+  };
+
+  /**
+   * Rotate the workspace invite code (OWNER/ADMIN only).
+   */
+  static regenerateInviteCode = async (req: Request, res: Response) => {
+    try {
+      const workspaceId = req.params.workspaceId as string;
+      if (workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
+
+      const actorId = req.user!.userId;
+      const inviteCode = await WorkspaceService.regenerateInviteCode(workspaceId);
+
+      await AuditService.log({
+        workspaceId,
+        actorId,
+        action: "workspace.invite_code_regenerated",
+        targetId: workspaceId,
+      });
+
+      res.status(200).json({ success: true, data: { inviteCode } });
+    } catch (err: any) {
+      const status = typeof err?.statusCode === "number" ? err.statusCode : 400;
+      res.status(status).json({ success: false, error: err.message });
     }
   };
 
@@ -185,6 +303,10 @@ export class WorkspaceController {
    */
   static getAuditLogs = async (req: Request, res: Response) => {
     try {
+      if (req.params.workspaceId && req.params.workspaceId !== req.user!.workspaceId) {
+        res.status(403).json({ success: false, error: "Forbidden - Active workspace mismatch" });
+        return;
+      }
       const logs = await WorkspaceService.getAuditLogs(req.user!.workspaceId!);
       res.status(200).json({ success: true, data: logs });
     } catch (err: any) {

@@ -1,5 +1,12 @@
 import { prisma } from "../../lib/db";
-import { RegisterFileInput, RenameFileInput, MoveFileInput } from "@syncra/validators";
+import {
+  RegisterFileInput,
+  RenameFileInput,
+  MoveFileInput,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  WorkspaceRole,
+} from "@syncra/validators";
 import { supabase, STORAGE_BUCKET } from "../../lib/supabase";
 
 export class FileService {
@@ -122,11 +129,29 @@ export class FileService {
 
   /**
    * Delete a file from the database and from Supabase Storage.
+   * Allowed for users with DOCUMENT_DELETE permission (OWNER/ADMIN/MANAGER) OR the file creator.
    */
-  static async delete(fileId: string, workspaceId: string) {
-    const file = await prisma.file.findUniqueOrThrow({
-      where: { id: fileId, workspaceId }
+  static async delete(fileId: string, workspaceId: string, actorId?: string, actorRole?: WorkspaceRole) {
+    const file = await prisma.file.findFirst({
+      where: { id: fileId, workspaceId },
+      select: { id: true, storagePath: true, createdById: true },
     });
+
+    if (!file) {
+      const err = new Error("File not found") as Error & { statusCode?: number };
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const canDeleteAny =
+      actorRole === WorkspaceRole.OWNER ||
+      (actorRole ? Boolean(ROLE_PERMISSIONS[actorRole]?.includes(PERMISSIONS.DOCUMENT_DELETE)) : false);
+
+    if (!canDeleteAny && file.createdById !== actorId) {
+      const err = new Error("Forbidden - You can only delete files you uploaded") as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
 
     // 1. Delete from Supabase first — if this fails we abort to prevent ghost files
     const { error } = await supabase.storage

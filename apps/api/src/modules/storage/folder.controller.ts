@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { FolderService } from "./folder.service";
 import { SocketService } from "../socket/socket.service";
-import { SOCKET_EVENTS } from "@syncra/validators";
+import { SOCKET_EVENTS, WorkspaceRole } from "@syncra/validators";
 import { createFolderSchema, renameFolderSchema, moveFolderSchema } from "@syncra/validators";
 
 export class FolderController {
@@ -113,9 +113,10 @@ export class FolderController {
     try {
       const userId = req.user!.userId;
       const workspaceId = req.user!.workspaceId!;
+      const actorRole = req.user!.role as WorkspaceRole;
       const folderId = req.params.folderId as string;
 
-      await FolderService.delete(folderId, workspaceId);
+      await FolderService.delete(folderId, workspaceId, userId, actorRole);
 
       SocketService.broadcastToWorkspace(workspaceId, SOCKET_EVENTS.FOLDER_DELETED, {
         actorId: userId,
@@ -124,7 +125,8 @@ export class FolderController {
 
       res.status(200).json({ success: true, data: { message: "Folder deleted" } });
     } catch (error: any) {
-      res.status(400).json({ success: false, error: error.message });
+      const status = typeof error?.statusCode === "number" ? error.statusCode : 400;
+      res.status(status).json({ success: false, error: error.message });
     }
   }
 }

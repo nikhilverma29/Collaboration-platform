@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import {
   User, Building2, Users, ChevronRight, Check,
   Loader2, AlertCircle, Copy, CheckCheck, Trash2,
-  Shield, Crown, Eye, X, Link2,
+  Shield, Crown, Eye, X, Link2, RotateCcw,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
 import { userApi, workspaceSettingsApi } from '@/lib/settings-api'
@@ -19,6 +19,20 @@ type SettingsSection = 'profile' | 'workspace' | 'members'
 // Helpers
 // ---------------------------------------------------------------------------
 
+const ROLE_LABELS: Record<string, string> = {
+  OWNER: 'Owner',
+  ADMIN: 'Admin',
+  MANAGER: 'Manager',
+  EMPLOYEE: 'Member',
+}
+
+const ROLE_RANK: Record<string, number> = {
+  EMPLOYEE: 1,
+  MANAGER: 2,
+  ADMIN: 3,
+  OWNER: 4,
+}
+
 function RoleIcon({ role }: { role: string }) {
   if (role === 'OWNER') return <Crown size={11} strokeWidth={2} style={{ color: 'var(--priority-high)' }} />
   if (role === 'ADMIN') return <Shield size={11} strokeWidth={2} style={{ color: 'var(--accent-brand)' }} />
@@ -33,6 +47,7 @@ function RoleBadge({ role }: { role: string }) {
     EMPLOYEE:'var(--text-tertiary)',
   }
   const color = colors[role] ?? 'var(--text-tertiary)'
+  const label = ROLE_LABELS[role] ?? (role.charAt(0) + role.slice(1).toLowerCase())
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
@@ -41,7 +56,7 @@ function RoleBadge({ role }: { role: string }) {
       background: `${color}14`, color,
     }}>
       <RoleIcon role={role} />
-      {role.charAt(0) + role.slice(1).toLowerCase()}
+      {label}
     </span>
   )
 }
@@ -208,13 +223,22 @@ function ProfileSection() {
 // ---------------------------------------------------------------------------
 
 function InviteShareCard() {
-  const { tenant } = useAuthStore()
+  const { tenant, setTenant, memberships, setMemberships } = useAuthStore()
+  const actorRole = tenant?.role ?? 'EMPLOYEE'
+  const canInvite = actorRole === 'OWNER' || actorRole === 'ADMIN' || actorRole === 'MANAGER'
+  const canRegenerate = actorRole === 'OWNER' || actorRole === 'ADMIN'
+
   const inviteCode = tenant?.workspace?.inviteCode ?? ''
   const inviteLink = inviteCode && typeof window !== 'undefined'
     ? `${window.location.origin}/join/${inviteCode}`
     : ''
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedCode, setCopiedCode] = useState(false)
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false)
+  const [regenerating, setRegenerating] = useState(false)
+  const [regenStatus, setRegenStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null)
+
+  if (!canInvite) return null
 
   const copyInviteLink = () => {
     if (!inviteLink) return
@@ -230,6 +254,32 @@ function InviteShareCard() {
     setTimeout(() => setCopiedCode(false), 2000)
   }
 
+  const handleRegenerate = async () => {
+    if (!tenant?.workspaceId) return
+    setRegenerating(true)
+    setRegenStatus(null)
+    try {
+      const { inviteCode: nextCode } = await workspaceSettingsApi.regenerateInviteCode(tenant.workspaceId)
+      setTenant({
+        ...tenant,
+        workspace: { ...tenant.workspace, inviteCode: nextCode },
+      })
+      setMemberships(
+        memberships.map((m) =>
+          m.workspace.id === tenant.workspaceId
+            ? { ...m, workspace: { ...m.workspace, inviteCode: nextCode } }
+            : m
+        )
+      )
+      setConfirmRegenerate(false)
+      setRegenStatus({ type: 'success', msg: 'Invite link regenerated. Previous links are now invalid.' })
+    } catch (e: any) {
+      setRegenStatus({ type: 'error', msg: e?.response?.data?.error ?? 'Failed to regenerate invite link' })
+    } finally {
+      setRegenerating(false)
+    }
+  }
+
   return (
     <div className="settings-card">
       <div className="settings-card-header">
@@ -239,6 +289,7 @@ function InviteShareCard() {
         </p>
       </div>
       <div className="settings-card-body">
+        {regenStatus && <StatusBanner type={regenStatus.type} message={regenStatus.msg} />}
         <div className="settings-field">
           <label className="settings-label">Invite Link</label>
           <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
@@ -303,6 +354,48 @@ function InviteShareCard() {
           </div>
         </div>
       </div>
+
+      {canRegenerate && (
+        <div className="settings-card-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.625rem' }}>
+          {confirmRegenerate ? (
+            <>
+              <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
+                Rotating will invalidate the current invite link immediately.
+              </span>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <button
+                  className="settings-btn secondary"
+                  onClick={() => setConfirmRegenerate(false)}
+                  disabled={regenerating}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="settings-btn primary"
+                  onClick={handleRegenerate}
+                  disabled={regenerating}
+                >
+                  {regenerating
+                    ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
+                    : <RotateCcw size={13} strokeWidth={2} />}
+                  {regenerating ? 'Regenerating…' : 'Confirm Regenerate'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <button
+              className="settings-btn secondary"
+              onClick={() => {
+                setRegenStatus(null)
+                setConfirmRegenerate(true)
+              }}
+            >
+              <RotateCcw size={13} strokeWidth={1.75} />
+              Regenerate Link
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -310,12 +403,20 @@ function InviteShareCard() {
 function WorkspaceSection() {
   const { tenant, setTenant } = useAuthStore()
   const workspace = tenant?.workspace
+  const actorRole = tenant?.role ?? 'EMPLOYEE'
+  const canEditWorkspace = actorRole === 'OWNER' || actorRole === 'ADMIN'
+  const canInvite = actorRole === 'OWNER' || actorRole === 'ADMIN' || actorRole === 'MANAGER'
+
   const [name,    setName]   = useState(workspace?.name ?? '')
   const [saving,  setSaving]  = useState(false)
   const [status,  setStatus]  = useState<{ type: 'success'|'error'; msg: string } | null>(null)
 
+  useEffect(() => {
+    setName(workspace?.name ?? '')
+  }, [workspace?.name])
+
   const save = async () => {
-    if (!name.trim() || !workspace) return
+    if (!canEditWorkspace || !name.trim() || !workspace) return
     setSaving(true); setStatus(null)
     try {
       await workspaceSettingsApi.update(workspace.id, { name: name.trim() })
@@ -339,8 +440,15 @@ function WorkspaceSection() {
           {status && <StatusBanner type={status.type} message={status.msg} />}
           <div className="settings-field">
             <label className="settings-label">Workspace Name</label>
-            <input className="settings-input" value={name} onChange={e => setName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && save()} placeholder="Workspace name" />
+            <input
+              className="settings-input"
+              value={name}
+              disabled={!canEditWorkspace}
+              onChange={e => setName(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && canEditWorkspace && save()}
+              placeholder="Workspace name"
+              style={!canEditWorkspace ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+            />
           </div>
           <div className="settings-field">
             <label className="settings-label">Workspace Slug</label>
@@ -355,14 +463,20 @@ function WorkspaceSection() {
           </div>
         </div>
         <div className="settings-card-footer">
-          <button className="settings-btn primary" onClick={save} disabled={saving || !name.trim()}>
-            {saving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
-            Save Changes
-          </button>
+          {canEditWorkspace ? (
+            <button className="settings-btn primary" onClick={save} disabled={saving || !name.trim()}>
+              {saving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
+              Save Changes
+            </button>
+          ) : (
+            <p style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)', margin: 0 }}>
+              Only workspace Admins and the Owner can edit workspace settings.
+            </p>
+          )}
         </div>
       </div>
 
-      <InviteShareCard />
+      {canInvite && <InviteShareCard />}
     </div>
   )
 }
@@ -376,20 +490,43 @@ function MembersSection() {
   const [members,  setMembers]  = useState<WorkspaceMember[]>([])
   const [loading,  setLoading]  = useState(true)
   const [removing, setRemoving] = useState<string | null>(null)
+  const [updatingRole, setUpdatingRole] = useState<string | null>(null)
   const [error,    setError]    = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<WorkspaceMember | null>(null)
 
+  const actorRole = tenant?.role ?? 'EMPLOYEE'
+  const actorRank = ROLE_RANK[actorRole] ?? 1
+  const canInvite = actorRole === 'OWNER' || actorRole === 'ADMIN' || actorRole === 'MANAGER'
+  const assignableRoles = actorRole === 'OWNER'
+    ? (['ADMIN', 'MANAGER', 'EMPLOYEE'] as const)
+    : (['MANAGER', 'EMPLOYEE'] as const)
+
   useEffect(() => {
     if (!tenant?.workspaceId) return
+    setLoading(true)
     workspaceSettingsApi.getMembers(tenant.workspaceId)
       .then(setMembers)
       .catch(() => setError('Failed to load members'))
       .finally(() => setLoading(false))
   }, [tenant?.workspaceId])
 
+  const changeMemberRole = async (member: WorkspaceMember, newRole: string) => {
+    if (!tenant?.workspaceId || newRole === member.role) return
+    setUpdatingRole(member.id)
+    setError(null)
+    try {
+      const updated = await workspaceSettingsApi.updateMemberRole(tenant.workspaceId, member.id, newRole)
+      setMembers(prev => prev.map(x => (x.id === member.id ? { ...x, role: updated.role } : x)))
+    } catch (e: any) {
+      setError(e?.response?.data?.error ?? 'Failed to update member role')
+    } finally {
+      setUpdatingRole(null)
+    }
+  }
+
   const removeMember = async (member: WorkspaceMember) => {
     if (!tenant?.workspaceId) return
-    setRemoving(member.id); setConfirmRemove(null)
+    setRemoving(member.id); setConfirmRemove(null); setError(null)
     try {
       await workspaceSettingsApi.removeMember(tenant.workspaceId, member.id)
       setMembers(m => m.filter(x => x.id !== member.id))
@@ -397,8 +534,6 @@ function MembersSection() {
       setError(e?.response?.data?.error ?? 'Failed to remove member')
     } finally { setRemoving(null) }
   }
-
-  const isOwnerOrAdmin = tenant?.role === 'OWNER' || tenant?.role === 'ADMIN'
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem', gap: '0.5rem', color: 'var(--text-tertiary)' }}>
@@ -409,7 +544,7 @@ function MembersSection() {
 
   return (
     <div className="settings-sections">
-      <InviteShareCard />
+      {canInvite && <InviteShareCard />}
       <div className="settings-card">
         <div className="settings-card-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -426,7 +561,9 @@ function MembersSection() {
           {members.map(member => {
             const isSelf = member.id === user?.id
             const isOwner = member.role === 'OWNER'
-            const canRemove = isOwnerOrAdmin && !isSelf && !isOwner
+            const targetRank = ROLE_RANK[member.role] ?? 1
+            const canChangeRole = actorRank >= 3 && !isSelf && !isOwner && actorRank > targetRank
+            const canRemove = actorRank >= 3 && !isSelf && !isOwner && actorRank > targetRank
 
             return (
               <div key={member.id} className="settings-member-row">
@@ -448,6 +585,31 @@ function MembersSection() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                  {canChangeRole && (
+                    <select
+                      value={member.role}
+                      disabled={updatingRole === member.id}
+                      onChange={e => changeMemberRole(member, e.target.value)}
+                      aria-label={`Role for ${member.displayName}`}
+                      style={{
+                        background: 'var(--surface-1)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-zone)',
+                        borderRadius: '0.375rem',
+                        padding: '0.25rem 0.5rem',
+                        fontSize: '0.75rem',
+                        fontWeight: 500,
+                        cursor: updatingRole === member.id ? 'wait' : 'pointer',
+                        opacity: updatingRole === member.id ? 0.6 : 1,
+                      }}
+                    >
+                      {assignableRoles.map(r => (
+                        <option key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <span style={{ fontSize: '0.6875rem', color: 'var(--text-disabled)' }}>
                     Joined {new Date(member.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
                   </span>
@@ -509,11 +671,14 @@ function MembersSection() {
 // ---------------------------------------------------------------------------
 
 export function SettingsPage() {
+  const { tenant } = useAuthStore()
   const [section, setSection] = useState<SettingsSection>('profile')
+  const actorRole = tenant?.role ?? 'EMPLOYEE'
+  const canInvite = actorRole === 'OWNER' || actorRole === 'ADMIN' || actorRole === 'MANAGER'
 
   const NAV: { id: SettingsSection; label: string; icon: React.ElementType; desc: string }[] = [
     { id: 'profile',   label: 'Profile',   icon: User,      desc: 'Your name and password' },
-    { id: 'workspace', label: 'Workspace', icon: Building2, desc: 'Name and invite code' },
+    { id: 'workspace', label: 'Workspace', icon: Building2, desc: canInvite ? 'Name and invite code' : 'Workspace details' },
     { id: 'members',   label: 'Members',   icon: Users,     desc: 'Manage team access' },
   ]
 

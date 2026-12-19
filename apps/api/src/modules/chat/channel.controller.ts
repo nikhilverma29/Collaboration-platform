@@ -1,8 +1,15 @@
 import { Request, Response } from "express";
 import { ChannelService } from "./channel.service";
 import { SocketService } from "../socket/socket.service";
-import { SOCKET_EVENTS } from "@syncra/validators";
-import { createChannelSchema, updateChannelSchema, createDMSchema } from "@syncra/validators";
+import {
+  SOCKET_EVENTS,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  WorkspaceRole,
+  createChannelSchema,
+  updateChannelSchema,
+  createDMSchema,
+} from "@syncra/validators";
 
 export class ChannelController {
 
@@ -65,7 +72,35 @@ export class ChannelController {
 
       const userId = req.user!.userId;
       const workspaceId = req.user!.workspaceId!;
+      const actorRole = req.user!.role as WorkspaceRole;
       const channelId = req.params.channelId as string;
+
+      const canUpdateAny =
+        actorRole === WorkspaceRole.OWNER ||
+        Boolean(ROLE_PERMISSIONS[actorRole]?.includes(PERMISSIONS.CHANNEL_UPDATE));
+
+      if (!canUpdateAny) {
+        let existing;
+        try {
+          existing = await ChannelService.getById(channelId, workspaceId, userId);
+        } catch (lookupErr: any) {
+          const msg = String(lookupErr?.message ?? "");
+          if (msg.includes("not a member")) {
+            res.status(403).json({ success: false, error: msg });
+            return;
+          }
+          res.status(404).json({ success: false, error: "Channel not found" });
+          return;
+        }
+
+        if (existing.createdById !== userId) {
+          res.status(403).json({
+            success: false,
+            error: "Forbidden - Only channel creators or managers/admins can edit this channel",
+          });
+          return;
+        }
+      }
 
       const channel = await ChannelService.update(channelId, workspaceId, parsed.data);
 
