@@ -28,6 +28,14 @@ export interface MessageReaction {
   user: { id: string; displayName: string }
 }
 
+export interface UploadedChatFile {
+  id: string
+  name: string
+  size: number
+  mimeType: string
+  storagePath?: string
+}
+
 export interface ChatMessage {
   id: string
   workspaceId: string
@@ -88,7 +96,12 @@ export const messagesApi = {
     return res.data.data
   },
 
-  send: async (data: { channelId: string; content: string; parentId?: string }): Promise<ChatMessage> => {
+  send: async (data: {
+    channelId: string
+    content: string
+    parentId?: string | null
+    fileId?: string | null
+  }): Promise<ChatMessage> => {
     const res = await api.post('/messages', data)
     return res.data.data
   },
@@ -121,5 +134,61 @@ export const messagesApi = {
 
   typingStop: async (channelId: string): Promise<void> => {
     await api.post('/messages/typing/stop', { channelId }).catch(() => {})
+  },
+}
+
+// ---------------------------------------------------------------------------
+// Chat File Storage API
+// ---------------------------------------------------------------------------
+
+export const chatStorageApi = {
+  requestUploadUrl: async (fileName: string): Promise<{ signedUrl: string; storagePath: string }> => {
+    const res = await api.post('/storage/files/upload-url', { fileName })
+    return res.data.data
+  },
+
+  uploadToSignedUrl: async (signedUrl: string, file: File): Promise<void> => {
+    const contentType = file.type || 'application/octet-stream'
+    const res = await fetch(signedUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': contentType,
+      },
+      body: file,
+    })
+    if (!res.ok) {
+      throw new Error(`Upload failed (HTTP ${res.status})`)
+    }
+  },
+
+  registerFile: async (data: {
+    name: string
+    size: number
+    mimeType: string
+    storagePath: string
+  }): Promise<UploadedChatFile> => {
+    const res = await api.post('/storage/files/register', data)
+    return res.data.data
+  },
+
+  uploadFile: async (file: File): Promise<UploadedChatFile> => {
+    if (file.size <= 0) {
+      throw new Error('Empty files (0 bytes) cannot be attached.')
+    }
+    const safeName = (file.name || 'attachment').slice(0, 255)
+    const mimeType = file.type || 'application/octet-stream'
+    const { signedUrl, storagePath } = await chatStorageApi.requestUploadUrl(safeName)
+    await chatStorageApi.uploadToSignedUrl(signedUrl, file)
+    return chatStorageApi.registerFile({
+      name: safeName,
+      size: file.size,
+      mimeType,
+      storagePath,
+    })
+  },
+
+  getDownloadUrl: async (fileId: string): Promise<{ downloadUrl: string; file: UploadedChatFile }> => {
+    const res = await api.get(`/storage/files/${fileId}/download-url`)
+    return res.data.data
   },
 }

@@ -5,14 +5,16 @@ import {
   Edit3, Trash2, X, Loader2, MessageSquare,
   Users, CheckSquare, Paperclip, AtSign, User,
   AlertCircle, ArrowUp, Minus, Flag, ArrowDown,
+  Copy, Check, Download, FileText, FileImage, ExternalLink, RotateCcw,
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { useTaskStore } from '@/stores/task-store'
-import { messagesApi } from '@/lib/chat-api'
-import type { Channel, ChatMessage } from '@/lib/chat-api'
+import { chatStorageApi, messagesApi } from '@/lib/chat-api'
+import type { Channel, ChatMessage, UploadedChatFile } from '@/lib/chat-api'
 import { workspaceSettingsApi } from '@/lib/settings-api'
+import type { WorkspaceMember } from '@/lib/settings-api'
 import { projectsApi, boardsApi, tasksApi } from '@/lib/tasks-api'
 import type { Project, Task, TaskPriority, TaskStatus } from '@/types'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
@@ -277,19 +279,241 @@ function TaskUnfurlCard({ code, onNavigate }: TaskUnfurlCardProps) {
   )
 }
 
+// ---------------------------------------------------------------------------
+// File attachment & rich formatting helpers
+// ---------------------------------------------------------------------------
+
+interface MentionCandidate {
+  id: string
+  displayName: string
+  email?: string
+  role?: string
+}
+
+interface TaskAutocompleteItem {
+  task: Task
+  code: string
+  projectName: string
+  statusColor: string
+}
+
+const SIGNED_URL_TTL_MS = 45 * 60 * 1000
+const signedUrlCache = new Map<string, { url: string; fetchedAt: number }>()
+
+async function resolveSignedFileUrl(fileId: string): Promise<string> {
+  const cached = signedUrlCache.get(fileId)
+  if (cached && Date.now() - cached.fetchedAt < SIGNED_URL_TTL_MS) {
+    return cached.url
+  }
+  const { downloadUrl } = await chatStorageApi.getDownloadUrl(fileId)
+  signedUrlCache.set(fileId, { url: downloadUrl, fetchedAt: Date.now() })
+  return downloadUrl
+}
+
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function getFileCategoryLabel(mimeType: string, name: string): string {
+  const extMatch = name.match(/\.([A-Za-z0-9]{1,6})$/)
+  if (extMatch) return extMatch[1].toUpperCase()
+  const sub = mimeType.split('/')[1]?.split('+')[0]
+  return sub ? sub.slice(0, 8).toUpperCase() : 'FILE'
+}
+
+function ChatAttachmentCard({ file }: { file: NonNullable<ChatMessage['file']> }) {
+  const isImage = file.mimeType.startsWith('image/')
+  const [previewUrl, setPreviewUrl] = useState<string | null>(() => {
+    const cached = signedUrlCache.get(file.id)
+    return cached && Date.now() - cached.fetchedAt < SIGNED_URL_TTL_MS ? cached.url : null
+  })
+  const [imageError, setImageError] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isImage || previewUrl || imageError) return
+    let mounted = true
+    resolveSignedFileUrl(file.id)
+      .then((url) => {
+        if (mounted) setPreviewUrl(url)
+      })
+      .catch(() => {
+        if (mounted) setImageError(true)
+      })
+    return () => {
+      mounted = false
+    }
+  }, [file.id, isImage, previewUrl, imageError])
+
+  const triggerDownloadOrOpen = async () => {
+    if (downloading) return
+    setDownloadError(null)
+    let targetUrl = previewUrl
+    if (!targetUrl) {
+      setDownloading(true)
+      try {
+        targetUrl = await resolveSignedFileUrl(file.id)
+        if (isImage) setPreviewUrl(targetUrl)
+      } catch (err: any) {
+        setDownloadError(err?.response?.data?.error || err?.message || 'Unable to load download link')
+        setDownloading(false)
+        return
+      }
+      setDownloading(false)
+    }
+
+    const link = document.createElement('a')
+    link.href = targetUrl
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+    if (!isImage) {
+      link.download = file.name
+    }
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  return (
+    <div className="chat-attachment-card">
+      {isImage && previewUrl && !imageError && (
+        <button
+          type="button"
+          className="chat-attachment-image-btn"
+          onClick={triggerDownloadOrOpen}
+          title={`Open ${file.name}`}
+          aria-label={`Open image ${file.name}`}
+        >
+          <img
+            src={previewUrl}
+            alt={file.name}
+            className="chat-attachment-image"
+            loading="lazy"
+            onError={() => setImageError(true)}
+          />
+        </button>
+      )}
+      <div className="chat-attachment-row">
+        <div className="chat-attachment-icon">
+          {isImage
+            ? <FileImage size={16} strokeWidth={1.75} />
+            : <FileText size={16} strokeWidth={1.75} />}
+        </div>
+        <div className="chat-attachment-info">
+          <span className="chat-attachment-name" title={file.name}>
+            {file.name}
+          </span>
+          <span className="chat-attachment-meta">
+            {getFileCategoryLabel(file.mimeType, file.name)} · {formatFileSize(file.size)}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="chat-attachment-download-btn"
+          onClick={triggerDownloadOrOpen}
+          disabled={downloading}
+          title={isImage ? `Open ${file.name}` : `Download ${file.name}`}
+          aria-label={isImage ? `Open ${file.name}` : `Download ${file.name}`}
+        >
+          {downloading ? (
+            <Loader2 size={13} strokeWidth={2} className="spin" />
+          ) : isImage ? (
+            <ExternalLink size={13} strokeWidth={1.85} />
+          ) : (
+            <Download size={13} strokeWidth={1.85} />
+          )}
+        </button>
+      </div>
+      {downloadError && (
+        <div className="chat-attachment-error">{downloadError}</div>
+      )}
+    </div>
+  )
+}
+
+function ChatCodeBlock({ lang, code }: { lang?: string; code: string }) {
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1800)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+    } catch {
+      // Fallback ignored cleanly when clipboard permissions are unavailable
+    }
+  }
+
+  return (
+    <div className="chat-code-block">
+      <div className="chat-code-block-header">
+        <span className="chat-code-lang">{lang || 'code'}</span>
+        <button
+          type="button"
+          className={`chat-code-copy-btn${copied ? ' copied' : ''}`}
+          onClick={handleCopy}
+          aria-label={copied ? 'Code copied' : 'Copy code'}
+        >
+          {copied ? <Check size={11} strokeWidth={2.25} /> : <Copy size={11} strokeWidth={2} />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      <pre className="chat-code-pre">
+        <code>{code}</code>
+      </pre>
+    </div>
+  )
+}
+
+function sanitizeHttpUrl(raw: string): { href: string; trailing: string } | null {
+  let clean = raw
+  let trailing = ''
+
+  while (clean.length > 0 && /[.,;:!?)]/.test(clean[clean.length - 1])) {
+    const lastChar = clean[clean.length - 1]
+    if (lastChar === ')') {
+      const openCount = (clean.match(/\(/g) ?? []).length
+      const closeCount = (clean.match(/\)/g) ?? []).length
+      if (closeCount <= openCount) break
+    }
+    trailing = lastChar + trailing
+    clean = clean.slice(0, -1)
+  }
+
+  try {
+    const parsed = new URL(clean)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return { href: clean, trailing }
+  } catch {
+    return null
+  }
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 interface MessageContentProps {
   content: string
   onNavigate: (taskId: string) => void
+  mentionNames?: string[]
+  currentUserName?: string | null
 }
 
-function MessageContent({ content, onNavigate }: MessageContentProps) {
+function MessageContent({ content, onNavigate, mentionNames = [], currentUserName }: MessageContentProps) {
   const tasksByColumn = useTaskStore((s) => s.tasksByColumn)
   const projects = useTaskStore((s) => s.projects)
 
-  // Match #MOB-1, MOB-1, #cpr-12, or legacy SYN-K8Z98Q without triggering on prose hyphens
-  const matches = Array.from(content.matchAll(TASK_REF_REGEX))
-
-  const handleTokenClick = async (code: string) => {
+  const handleTokenClick = useCallback(async (code: string) => {
     try {
       const result = await resolveTaskByCode(code, tasksByColumn, projects)
       if (result) {
@@ -298,95 +522,235 @@ function MessageContent({ content, onNavigate }: MessageContentProps) {
     } catch {
       // fallback
     }
-  }
+  }, [tasksByColumn, projects, onNavigate])
 
-  if (matches.length === 0) {
-    return <p className="chat-message-content">{content}</p>
-  }
+  const mentionRegexSource = useMemo(() => {
+    const sorted = [...new Set(mentionNames.map((n) => n.trim()).filter(Boolean))].sort(
+      (a, b) => b.length - a.length
+    )
+    const knownAlt = sorted.length > 0 ? `${sorted.map(escapeRegex).join('|')}|` : ''
+    return `(?<![A-Za-z0-9._%+-])@(${knownAlt}[A-Za-z][A-Za-z0-9_-]{0,30})(?![A-Za-z0-9_])`
+  }, [mentionNames])
 
-  // Unique task codes
-  const uniqueCodes: string[] = []
-  for (const m of matches) {
-    const code = extractTaskRefCode(m)
-    if (!uniqueCodes.includes(code)) {
-      uniqueCodes.push(code)
+  // Stage 1: Check standalone task-ref unfurl card (only when no fenced/inline code blocks exist)
+  const hasCodeSyntax = content.includes('```') || /`[^`\r\n]+`/.test(content)
+  if (!hasCodeSyntax) {
+    const taskMatches = Array.from(content.matchAll(TASK_REF_REGEX))
+    if (taskMatches.length > 0) {
+      let lastIdx = 0
+      let nonTokenText = ''
+      const uniqueCodes: string[] = []
+      for (const m of taskMatches) {
+        const idx = m.index ?? 0
+        if (idx > lastIdx) nonTokenText += content.slice(lastIdx, idx)
+        lastIdx = idx + m[0].length
+        const code = extractTaskRefCode(m)
+        if (!uniqueCodes.includes(code)) uniqueCodes.push(code)
+      }
+      if (lastIdx < content.length) nonTokenText += content.slice(lastIdx)
+      if (nonTokenText.replace(/[\s,]+/g, '') === '' && uniqueCodes.length > 0) {
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem', marginTop: '0.25rem' }}>
+            {uniqueCodes.map((code) => (
+              <TaskUnfurlCard key={code} code={code} onNavigate={onNavigate} />
+            ))}
+          </div>
+        )
+      }
     }
   }
 
-  // Render rich cards only when the message consists strictly of task codes (with whitespace/commas)
-  interface Segment {
-    text: string
-    isToken: boolean
-    code?: string
-  }
+  const renderRichText = (text: string, keyPrefix: string, depth = 0): React.ReactNode[] => {
+    const nodes: React.ReactNode[] = []
+    let cursor = 0
+    let step = 0
 
-  const segments: Segment[] = []
-  let lastIndex = 0
-  let nonTokenText = ''
+    while (cursor < text.length) {
+      const slice = text.slice(cursor)
 
-  for (const match of matches) {
-    const matchIndex = match.index ?? 0
-    const matchFull = match[0]
-    const fullCode = extractTaskRefCode(match)
+      const urlRe = /https?:\/\/[^\s<>"'`]+/
+      const taskRe = /(?<![A-Za-z0-9/])#([A-Za-z][A-Za-z0-9]{1,5})-([A-Za-z0-9]{1,6})\b|\b([A-Z][A-Z0-9]{1,5})-(\d{1,6})\b|\b(SYN)-([A-Z0-9]{6})\b/
+      const mentionRe = new RegExp(mentionRegexSource)
+      const boldRe = /\*\*([^\s*\r\n](?:[^*\r\n]*[^\s*\r\n])?)\*\*/
+      const italicRe = /(?<![A-Za-z0-9\\*])\*([^\s*\r\n](?:[^*\r\n]*[^\s*\r\n])?)\*(?![A-Za-z0-9*])/
 
-    if (matchIndex > lastIndex) {
-      const plain = content.slice(lastIndex, matchIndex)
-      nonTokenText += plain
-      segments.push({
-        text: plain,
-        isToken: false,
-      })
+      const candidates: Array<{
+        kind: 'url' | 'task' | 'mention' | 'bold' | 'italic'
+        index: number
+        match: RegExpExecArray
+        priority: number
+      }> = []
+
+      const pushCandidate = (kind: 'url' | 'task' | 'mention' | 'bold' | 'italic', re: RegExp, priority: number) => {
+        const m = re.exec(slice)
+        if (m && m.index !== undefined) {
+          candidates.push({ kind, index: m.index, match: m, priority })
+        }
+      }
+
+      pushCandidate('url', urlRe, 0)
+      pushCandidate('task', taskRe, 1)
+      pushCandidate('mention', mentionRe, 2)
+      if (depth < 2) {
+        pushCandidate('bold', boldRe, 3)
+        pushCandidate('italic', italicRe, 4)
+      }
+
+      if (candidates.length === 0) {
+        nodes.push(slice)
+        break
+      }
+
+      candidates.sort((a, b) => (a.index !== b.index ? a.index - b.index : a.priority - b.priority))
+      const best = candidates[0]
+
+      if (best.index > 0) {
+        nodes.push(slice.slice(0, best.index))
+      }
+
+      const tokenKey = `${keyPrefix}-${step++}`
+
+      if (best.kind === 'url') {
+        const valid = sanitizeHttpUrl(best.match[0])
+        if (valid) {
+          nodes.push(
+            <a
+              key={tokenKey}
+              href={valid.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="chat-link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {valid.href}
+            </a>
+          )
+          if (valid.trailing) nodes.push(valid.trailing)
+        } else {
+          nodes.push(best.match[0])
+        }
+      } else if (best.kind === 'task') {
+        const code = extractTaskRefCode(best.match)
+        nodes.push(
+          <span
+            key={tokenKey}
+            className="syn-ref-token"
+            onClick={() => handleTokenClick(code)}
+            title={`Open task ${code}`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                handleTokenClick(code)
+              }
+            }}
+          >
+            #{code}
+          </span>
+        )
+      } else if (best.kind === 'mention') {
+        const mentionedName = best.match[1]
+        const isSelf =
+          Boolean(currentUserName) &&
+          mentionedName.toLowerCase() === currentUserName!.trim().toLowerCase()
+        nodes.push(
+          <span
+            key={tokenKey}
+            className={`chat-mention-token${isSelf ? ' mine' : ''}`}
+          >
+            @{mentionedName}
+          </span>
+        )
+      } else if (best.kind === 'bold') {
+        nodes.push(
+          <strong key={tokenKey}>
+            {renderRichText(best.match[1], `${tokenKey}b`, depth + 1)}
+          </strong>
+        )
+      } else if (best.kind === 'italic') {
+        nodes.push(
+          <em key={tokenKey}>
+            {renderRichText(best.match[1], `${tokenKey}i`, depth + 1)}
+          </em>
+        )
+      }
+
+      cursor += best.index + best.match[0].length
     }
 
-    segments.push({
-      text: fullCode,
-      isToken: true,
-      code: fullCode,
-    })
-
-    lastIndex = matchIndex + matchFull.length
+    return nodes
   }
 
-  if (lastIndex < content.length) {
-    const tail = content.slice(lastIndex)
-    nonTokenText += tail
-    segments.push({
-      text: tail,
-      isToken: false,
-    })
+  const renderInlineWithCode = (prose: string, keyPrefix: string): React.ReactNode[] => {
+    const inlineCodeRe = /`([^`\r\n]+)`/g
+    const out: React.ReactNode[] = []
+    let last = 0
+    let idx = 0
+    let m: RegExpExecArray | null
+
+    while ((m = inlineCodeRe.exec(prose)) !== null) {
+      if (m.index > last) {
+        out.push(...renderRichText(prose.slice(last, m.index), `${keyPrefix}-t${idx++}`))
+      }
+      out.push(
+        <code key={`${keyPrefix}-c${idx++}`} className="chat-inline-code">
+          {m[1]}
+        </code>
+      )
+      last = m.index + m[0].length
+    }
+    if (last < prose.length) {
+      out.push(...renderRichText(prose.slice(last), `${keyPrefix}-t${idx++}`))
+    }
+    return out
   }
 
-  const isPastedAlone = nonTokenText.replace(/[\s,]+/g, '') === ''
-  if (isPastedAlone && uniqueCodes.length > 0) {
-    // Render only the rich interactive unfurl cards
+  // Stage 2: Split fenced code blocks first so nothing inside ```...``` is ever parsed
+  const fenceRe = /```(?:([A-Za-z0-9_+-]+)[ \t]*\r?\n|\r?\n)?([\s\S]*?)```/g
+  const blocks: Array<{ kind: 'prose'; text: string } | { kind: 'code'; lang?: string; code: string }> = []
+  let fenceLast = 0
+  let fenceMatch: RegExpExecArray | null
+
+  while ((fenceMatch = fenceRe.exec(content)) !== null) {
+    if (fenceMatch.index > fenceLast) {
+      blocks.push({ kind: 'prose', text: content.slice(fenceLast, fenceMatch.index) })
+    }
+    blocks.push({
+      kind: 'code',
+      lang: fenceMatch[1]?.trim(),
+      code: fenceMatch[2].replace(/\r?\n$/, ''),
+    })
+    fenceLast = fenceMatch.index + fenceMatch[0].length
+  }
+
+  if (fenceLast < content.length) {
+    blocks.push({ kind: 'prose', text: content.slice(fenceLast) })
+  }
+
+  if (blocks.length === 1 && blocks[0].kind === 'prose') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem', marginTop: '0.25rem' }}>
-        {uniqueCodes.map((code) => (
-          <TaskUnfurlCard key={code} code={code} onNavigate={onNavigate} />
-        ))}
-      </div>
+      <p className="chat-message-content">
+        {renderInlineWithCode(blocks[0].text, 'p0')}
+      </p>
     )
   }
 
   return (
-    <p className="chat-message-content">
-      {segments.map((seg, i) =>
-        seg.isToken && seg.code ? (
-          <span
-            key={i}
-            className="syn-ref-token"
-            onClick={() => handleTokenClick(seg.code!)}
-            title={`Open task ${seg.code}`}
-            role="button"
-            tabIndex={0}
-          >
-            #{seg.text}
-          </span>
-        ) : (
-          <span key={i}>{seg.text}</span>
+    <div className="chat-message-rich">
+      {blocks.map((block, bIdx) => {
+        if (block.kind === 'code') {
+          return <ChatCodeBlock key={`cb-${bIdx}`} lang={block.lang} code={block.code} />
+        }
+        const cleaned = block.text.replace(/^\r?\n/, '').replace(/\r?\n$/, '')
+        if (!cleaned) return null
+        return (
+          <p key={`pr-${bIdx}`} className="chat-message-content">
+            {renderInlineWithCode(cleaned, `p${bIdx}`)}
+          </p>
         )
-      )}
-    </p>
+      })}
+    </div>
   )
 }
 
@@ -416,6 +780,8 @@ function MessageBubble({
   onCreateTask,
   onOpenThread,
   linkedTask,
+  mentionNames = [],
+  currentUserName,
 }: {
   msg: ChatMessage
   isMine: boolean
@@ -427,6 +793,8 @@ function MessageBubble({
   onCreateTask: (msg: ChatMessage) => void
   onOpenThread?: (parentId: string) => void
   linkedTask?: { id: string; title: string; code: string }
+  mentionNames?: string[]
+  currentUserName?: string | null
 }) {
   const currentUserId = useAuthStore((s) => s.user?.id)
   const [hovered, setHovered] = useState(false)
@@ -445,6 +813,9 @@ function MessageBubble({
       </div>
     )
   }
+
+  const isSyntheticAttachmentCaption =
+    Boolean(msg.file) && msg.content.trim() === `[Attachment: ${msg.file!.name}]`
 
   // Group reactions by emoji with ownership and reactor display names
   const reactionMap: Record<string, { emoji: string; count: number; mine: boolean; users: string[] }> = {}
@@ -493,11 +864,20 @@ function MessageBubble({
           </div>
         )}
 
-        {/* Content with inline SYN-ref detection */}
-        <MessageContent
-          content={msg.content}
-          onNavigate={(taskId) => navigate(`/workspace/tasks?taskId=${taskId}`)}
-        />
+        {/* Rich message content + task ref detection */}
+        {!isSyntheticAttachmentCaption && (
+          <MessageContent
+            content={msg.content}
+            onNavigate={(taskId) => navigate(`/workspace/tasks?taskId=${taskId}`)}
+            mentionNames={mentionNames}
+            currentUserName={currentUserName}
+          />
+        )}
+
+        {/* File attachment card */}
+        {msg.file && (
+          <ChatAttachmentCard file={msg.file} />
+        )}
 
         {/* Linked task badge */}
         {linkedTask && (
@@ -1099,60 +1479,195 @@ function MsgToTaskModal({ message, onClose, onCreated }: MsgToTaskModalProps) {
 // Message Input
 // ---------------------------------------------------------------------------
 
-function MessageInput({
-  channelId,
-  channelName,
-  channelType,
-  matchedProject,
+// ---------------------------------------------------------------------------
+// Message composer (shared by Channel MessageInput & ThreadPanel)
+// ---------------------------------------------------------------------------
+
+type AutocompleteTrigger =
+  | { kind: 'mention'; query: string; start: number; end: number; key: string }
+  | { kind: 'task'; query: string; start: number; end: number; key: string }
+
+function detectAutocomplete(value: string, cursor: number): AutocompleteTrigger | null {
+  const safeCursor = Math.max(0, Math.min(cursor, value.length))
+  const before = value.slice(0, safeCursor)
+
+  const taskMatch = before.match(/(?:^|[\s(])#([A-Za-z0-9-]{0,24})$/)
+  if (taskMatch) {
+    const query = taskMatch[1]
+    const start = before.lastIndexOf('#')
+    if (start >= 0) {
+      return { kind: 'task', query, start, end: safeCursor, key: `#${start}:${query}` }
+    }
+  }
+
+  const mentionMatch = before.match(/(?:^|[\s(])@([^\s@\n]{0,24})$/)
+  if (mentionMatch) {
+    const query = mentionMatch[1]
+    const start = before.lastIndexOf('@')
+    if (start >= 0) {
+      return { kind: 'mention', query, start, end: safeCursor, key: `@${start}:${query}` }
+    }
+  }
+
+  return null
+}
+
+function ChatComposer({
+  contextKey,
+  placeholder,
+  sendTitle,
+  submitAriaLabel,
+  maxHeight = 160,
+  showHints = false,
+  exampleCode = 'MOB-1',
+  members,
+  tasks,
+  onTyping,
+  onSubmit,
+  variant = 'channel',
 }: {
-  channelId: string
-  channelName: string
-  channelType: Channel['type']
-  matchedProject: Project | null
+  contextKey: string
+  placeholder: string
+  sendTitle: string
+  submitAriaLabel: string
+  maxHeight?: number
+  showHints?: boolean
+  exampleCode?: string
+  members: MentionCandidate[]
+  tasks: TaskAutocompleteItem[]
+  onTyping?: () => void
+  onSubmit: (content: string, fileId?: string) => Promise<void>
+  variant?: 'channel' | 'thread'
 }) {
-  const sendMessage = useChatStore((s) => s.sendMessage)
+  const currentUserId = useAuthStore((s) => s.user?.id)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
-  const [attachNotice, setAttachNotice] = useState(false)
+  const [trigger, setTrigger] = useState<AutocompleteTrigger | null>(null)
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+  const [selectedIndex, setSelectedIndex] = useState(0)
+
+  const [uploadingFile, setUploadingFile] = useState<File | null>(null)
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    file: UploadedChatFile
+    localPreviewUrl?: string
+  } | null>(null)
+  const [uploadError, setUploadError] = useState<{ message: string; retryFile?: File } | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
+
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const autocompleteItemRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const uploadSeqRef = useRef(0)
+  const localPreviewRef = useRef<string | undefined>(undefined)
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/i.test(
     (navigator as any).userAgentData?.platform ?? navigator.platform ?? navigator.userAgent
   )
 
-  const cleanChannelName = channelName.replace(/^#+/, '')
-  const examplePrefix = matchedProject
-    ? (matchedProject.key?.trim().toUpperCase() || deriveProjectPrefix(matchedProject.name))
-    : 'MOB'
-  const exampleCode = `${examplePrefix}-1`
+  const revokeLocalPreview = useCallback(() => {
+    if (localPreviewRef.current) {
+      URL.revokeObjectURL(localPreviewRef.current)
+      localPreviewRef.current = undefined
+    }
+  }, [])
 
+  useEffect(() => {
+    return () => {
+      revokeLocalPreview()
+    }
+  }, [revokeLocalPreview])
+
+  // Auto-grow textarea cleanly
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    const nextHeight = Math.min(el.scrollHeight, 160)
+    const nextHeight = Math.min(el.scrollHeight, maxHeight)
     el.style.height = `${nextHeight}px`
-    el.style.overflowY = el.scrollHeight > 160 ? 'auto' : 'hidden'
-  }, [text])
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden'
+  }, [text, maxHeight])
 
+  // Reset transient composer state cleanly when switching channels/threads
   useEffect(() => {
+    uploadSeqRef.current++
     setEmojiPickerOpen(false)
-    setAttachNotice(false)
-  }, [channelId])
+    setTrigger(null)
+    setDismissedKey(null)
+    setSelectedIndex(0)
+    setUploadingFile(null)
+    setPendingAttachment(null)
+    setUploadError(null)
+    setSendError(null)
+    revokeLocalPreview()
+  }, [contextKey, revokeLocalPreview])
+
+  // Autocomplete candidates
+  const suggestions = useMemo(() => {
+    if (!trigger || dismissedKey === trigger.key) {
+      return { kind: null as null, items: [] as Array<MentionCandidate | TaskAutocompleteItem> }
+    }
+    const q = trigger.query.trim().toLowerCase()
+
+    if (trigger.kind === 'mention') {
+      const matched = members.filter((m) => {
+        if (!q) return true
+        return (
+          m.displayName.toLowerCase().includes(q) ||
+          (m.email?.toLowerCase().includes(q) ?? false)
+        )
+      })
+      matched.sort((a, b) => {
+        const aStarts = q && a.displayName.toLowerCase().startsWith(q) ? 0 : 1
+        const bStarts = q && b.displayName.toLowerCase().startsWith(q) ? 0 : 1
+        if (aStarts !== bStarts) return aStarts - bStarts
+        const aSelf = a.id === currentUserId ? 1 : 0
+        const bSelf = b.id === currentUserId ? 1 : 0
+        return aSelf - bSelf
+      })
+      return { kind: 'mention' as const, items: matched.slice(0, 8) }
+    }
+
+    const matchedTasks = tasks.filter((item) => {
+      if (!q) return true
+      return (
+        item.code.toLowerCase().includes(q) ||
+        item.task.title.toLowerCase().includes(q) ||
+        item.projectName.toLowerCase().includes(q)
+      )
+    })
+    matchedTasks.sort((a, b) => {
+      if (!q) return 0
+      const aCode = a.code.toLowerCase().startsWith(q) ? 0 : 1
+      const bCode = b.code.toLowerCase().startsWith(q) ? 0 : 1
+      return aCode - bCode
+    })
+    return { kind: 'task' as const, items: matchedTasks.slice(0, 8) }
+  }, [trigger, dismissedKey, members, tasks, currentUserId])
+
+  const autocompleteOpen = Boolean(suggestions.kind && suggestions.items.length > 0)
+  const clampedIndex = autocompleteOpen
+    ? Math.min(selectedIndex, suggestions.items.length - 1)
+    : 0
 
   useEffect(() => {
-    if (!attachNotice) return
-    const timer = setTimeout(() => setAttachNotice(false), 2600)
-    return () => clearTimeout(timer)
-  }, [attachNotice])
+    setSelectedIndex(0)
+  }, [trigger?.kind, trigger?.query])
 
-  const handleTyping = () => {
-    messagesApi.typingStart(channelId)
-    if (typingTimeout.current) clearTimeout(typingTimeout.current)
-    typingTimeout.current = setTimeout(() => messagesApi.typingStop(channelId), 2000)
+  useEffect(() => {
+    if (!autocompleteOpen) return
+    const activeEl = autocompleteItemRefs.current[clampedIndex]
+    activeEl?.scrollIntoView({ block: 'nearest' })
+  }, [autocompleteOpen, clampedIndex])
+
+  const syncAutocompleteFromEl = (nextValue: string, el: HTMLTextAreaElement | null) => {
+    const pos = el?.selectionStart ?? nextValue.length
+    const nextTrigger = detectAutocomplete(nextValue, pos)
+    setTrigger(nextTrigger)
+    if (!nextTrigger || nextTrigger.key !== dismissedKey) {
+      setDismissedKey(null)
+    }
   }
 
   const insertAtCursor = (snippet: string) => {
@@ -1160,73 +1675,372 @@ function MessageInput({
     const start = el?.selectionStart ?? text.length
     const end = el?.selectionEnd ?? text.length
     const needsLeadingSpace =
-      start > 0 && (snippet.startsWith('@') || snippet.startsWith('#')) && !/\s/.test(text[start - 1] ?? '')
+      start > 0 && (snippet.startsWith('@') || snippet.startsWith('#')) && !/[\s(]/.test(text[start - 1] ?? '')
     const insertion = needsLeadingSpace ? ` ${snippet}` : snippet
     const nextText = text.slice(0, start) + insertion + text.slice(end)
+    const nextPos = start + insertion.length
+
     setText(nextText)
-    handleTyping()
+    setSendError(null)
+    onTyping?.()
+
+    const nextTrigger = detectAutocomplete(nextText, nextPos)
+    setTrigger(nextTrigger)
+    setDismissedKey(null)
+    setSelectedIndex(0)
+
     requestAnimationFrame(() => {
       const target = textareaRef.current
       if (!target) return
       target.focus()
-      const pos = start + insertion.length
-      target.setSelectionRange(pos, pos)
+      target.setSelectionRange(nextPos, nextPos)
     })
   }
 
+  const selectSuggestion = (item: MentionCandidate | TaskAutocompleteItem) => {
+    if (!trigger) return
+    const token = suggestions.kind === 'mention'
+      ? `@${(item as MentionCandidate).displayName} `
+      : `#${(item as TaskAutocompleteItem).code} `
+
+    const nextText = text.slice(0, trigger.start) + token + text.slice(trigger.end)
+    const nextPos = trigger.start + token.length
+
+    setText(nextText)
+    setTrigger(null)
+    setDismissedKey(null)
+    setSelectedIndex(0)
+    setSendError(null)
+    onTyping?.()
+
+    requestAnimationFrame(() => {
+      const target = textareaRef.current
+      if (!target) return
+      target.focus()
+      target.setSelectionRange(nextPos, nextPos)
+    })
+  }
+
+  const startFileUpload = async (file: File) => {
+    setUploadError(null)
+    setSendError(null)
+
+    if (file.size <= 0) {
+      setUploadError({ message: 'Empty files (0 bytes) cannot be uploaded.' })
+      return
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setUploadError({ message: 'Files must be 50 MB or smaller.' })
+      return
+    }
+
+    const seq = ++uploadSeqRef.current
+    revokeLocalPreview()
+    const localUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
+    localPreviewRef.current = localUrl
+
+    setPendingAttachment(null)
+    setUploadingFile(file)
+
+    try {
+      const uploaded = await chatStorageApi.uploadFile(file)
+      if (uploadSeqRef.current !== seq) {
+        if (localUrl) URL.revokeObjectURL(localUrl)
+        return
+      }
+      setPendingAttachment({ file: uploaded, localPreviewUrl: localUrl })
+      setUploadingFile(null)
+    } catch (err: any) {
+      if (uploadSeqRef.current !== seq) {
+        if (localUrl) URL.revokeObjectURL(localUrl)
+        return
+      }
+      revokeLocalPreview()
+      const msg = err?.response?.data?.error || err?.message || 'Failed to upload attachment'
+      setUploadingFile(null)
+      setUploadError({ message: msg, retryFile: file })
+    }
+  }
+
+  const removeAttachment = () => {
+    uploadSeqRef.current++
+    setUploadingFile(null)
+    setPendingAttachment(null)
+    setUploadError(null)
+    revokeLocalPreview()
+  }
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0]
+    e.target.value = ''
+    if (!picked) return
+    void startFileUpload(picked)
+  }
+
+  const canSend = (Boolean(text.trim()) || Boolean(pendingAttachment)) && !sending && !uploadingFile
+
   const submit = async () => {
-    const content = text.trim()
-    if (!content || sending) return
+    if (!canSend) return
+    const trimmed = text.trim()
+    const attachmentSnapshot = pendingAttachment
+    const finalContent = trimmed || `[Attachment: ${attachmentSnapshot!.file.name}]`
+
     setSending(true)
     setEmojiPickerOpen(false)
-    setAttachNotice(false)
+    setTrigger(null)
+    setSendError(null)
     setText('')
+    setPendingAttachment(null)
+
     try {
-      await sendMessage(channelId, content)
-    } catch { setText(content) }
-    finally { setSending(false) }
+      await onSubmit(finalContent, attachmentSnapshot?.file.id)
+      revokeLocalPreview()
+    } catch (err: any) {
+      setText(trimmed)
+      setPendingAttachment(attachmentSnapshot)
+      setSendError(err?.response?.data?.error || err?.message || 'Failed to send message')
+    } finally {
+      setSending(false)
+    }
     textareaRef.current?.focus()
   }
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (autocompleteOpen) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setSelectedIndex((prev) => (prev + 1) % suggestions.items.length)
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSelectedIndex((prev) => (prev - 1 + suggestions.items.length) % suggestions.items.length)
+        return
+      }
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+        e.preventDefault()
+        const targetItem = suggestions.items[clampedIndex]
+        if (targetItem) selectSuggestion(targetItem)
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (trigger) setDismissedKey(trigger.key)
+        return
+      }
+    }
+
     if (e.key === 'Escape' && emojiPickerOpen) {
       e.preventDefault()
+      e.stopPropagation()
       setEmojiPickerOpen(false)
       return
     }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      void submit()
+    }
   }
 
-  const placeholder = channelType === 'DIRECT'
-    ? `Message ${cleanChannelName}`
-    : `Message #${cleanChannelName}`
-
   return (
-    <div className="chat-input-wrapper">
+    <div className={variant === 'thread' ? 'chat-thread-composer' : 'chat-input-wrapper'}>
       <div className="chat-input-box">
+        {/* Live @mention / #task autocomplete dropdown */}
+        {autocompleteOpen && suggestions.kind && (
+          <div
+            className="chat-autocomplete-menu"
+            role="listbox"
+            aria-label={suggestions.kind === 'mention' ? 'Mention teammate' : 'Reference task'}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <div className="chat-autocomplete-header">
+              <span>{suggestions.kind === 'mention' ? 'People' : 'Tasks'}</span>
+              <span className="chat-autocomplete-hint-keys">↑↓ · Enter to select</span>
+            </div>
+            {suggestions.items.map((item, idx) => {
+              const active = idx === clampedIndex
+              if (suggestions.kind === 'mention') {
+                const member = item as MentionCandidate
+                const isSelf = member.id === currentUserId
+                return (
+                  <button
+                    key={member.id}
+                    ref={(el) => { autocompleteItemRefs.current[idx] = el }}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className={`chat-autocomplete-item${active ? ' active' : ''}`}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    onClick={() => selectSuggestion(member)}
+                  >
+                    <Avatar name={member.displayName} size={22} />
+                    <span className="chat-autocomplete-primary">
+                      {member.displayName}
+                      {isSelf && <span className="chat-autocomplete-self-tag">(you)</span>}
+                    </span>
+                    {member.email && (
+                      <span className="chat-autocomplete-secondary">{member.email}</span>
+                    )}
+                  </button>
+                )
+              }
+
+              const taskItem = item as TaskAutocompleteItem
+              return (
+                <button
+                  key={taskItem.task.id}
+                  ref={(el) => { autocompleteItemRefs.current[idx] = el }}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={`chat-autocomplete-item${active ? ' active' : ''}`}
+                  onMouseEnter={() => setSelectedIndex(idx)}
+                  onClick={() => selectSuggestion(taskItem)}
+                >
+                  <span
+                    className="chat-autocomplete-status-dot"
+                    style={{ background: taskItem.statusColor }}
+                  />
+                  <span className="chat-autocomplete-code">{taskItem.code}</span>
+                  <span className="chat-autocomplete-primary">{taskItem.task.title}</span>
+                  <span className="chat-autocomplete-secondary">{taskItem.projectName}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Pending attachment chip or upload progress */}
+        {(uploadingFile || pendingAttachment) && (
+          <div className="chat-pending-attachments">
+            {uploadingFile && (
+              <div className="chat-pending-file-chip uploading">
+                <Loader2 size={13} strokeWidth={2} className="spin" />
+                <span className="chat-pending-file-name" title={uploadingFile.name}>
+                  {uploadingFile.name}
+                </span>
+                <span className="chat-pending-file-meta">
+                  {formatFileSize(uploadingFile.size)} · Uploading…
+                </span>
+                <button
+                  type="button"
+                  className="chat-pending-file-remove"
+                  onClick={removeAttachment}
+                  title="Cancel upload"
+                  aria-label="Cancel upload"
+                >
+                  <X size={12} strokeWidth={2.25} />
+                </button>
+              </div>
+            )}
+            {pendingAttachment && (
+              <div className="chat-pending-file-chip">
+                {pendingAttachment.localPreviewUrl ? (
+                  <img
+                    src={pendingAttachment.localPreviewUrl}
+                    alt={pendingAttachment.file.name}
+                    className="chat-pending-file-thumb"
+                  />
+                ) : (
+                  <FileText size={13} strokeWidth={1.85} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                )}
+                <span className="chat-pending-file-name" title={pendingAttachment.file.name}>
+                  {pendingAttachment.file.name}
+                </span>
+                <span className="chat-pending-file-meta">
+                  {formatFileSize(pendingAttachment.file.size)}
+                </span>
+                <button
+                  type="button"
+                  className="chat-pending-file-remove"
+                  onClick={removeAttachment}
+                  title="Remove attachment"
+                  aria-label="Remove attachment"
+                >
+                  <X size={12} strokeWidth={2.25} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Inline upload/send error banner */}
+        {(uploadError || sendError) && (
+          <div className="chat-composer-error" role="alert">
+            <AlertCircle size={13} strokeWidth={2} style={{ flexShrink: 0 }} />
+            <span className="chat-composer-error-text">
+              {uploadError?.message ?? sendError}
+            </span>
+            {uploadError?.retryFile && (
+              <button
+                type="button"
+                className="chat-composer-error-action"
+                onClick={() => void startFileUpload(uploadError.retryFile!)}
+              >
+                <RotateCcw size={11} strokeWidth={2} />
+                <span>Retry</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="chat-composer-error-dismiss"
+              onClick={() => { setUploadError(null); setSendError(null) }}
+              aria-label="Dismiss error"
+            >
+              <X size={12} strokeWidth={2} />
+            </button>
+          </div>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          style={{ display: 'none' }}
+          onChange={handleFileInputChange}
+          aria-hidden="true"
+          tabIndex={-1}
+        />
+
         <textarea
           ref={textareaRef}
           className="chat-input"
           placeholder={placeholder}
           value={text}
-          onChange={e => { setText(e.target.value); setAttachNotice(false); handleTyping() }}
+          onChange={(e) => {
+            const val = e.target.value
+            setText(val)
+            setSendError(null)
+            syncAutocompleteFromEl(val, e.currentTarget)
+            onTyping?.()
+          }}
+          onClick={(e) => syncAutocompleteFromEl(text, e.currentTarget)}
+          onKeyUp={(e) => {
+            if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) {
+              syncAutocompleteFromEl(e.currentTarget.value, e.currentTarget)
+            }
+          }}
           onFocus={() => setIsFocused(true)}
-          onBlur={() => { setIsFocused(false); setEmojiPickerOpen(false) }}
+          onBlur={() => {
+            setIsFocused(false)
+            setEmojiPickerOpen(false)
+            setTrigger(null)
+          }}
           onKeyDown={onKeyDown}
           rows={1}
         />
+
         <div className="chat-composer-footer">
           <div className="chat-composer-actions">
             <button
               type="button"
-              className="chat-composer-action-btn"
-              title="File attachments coming soon"
+              className={`chat-composer-action-btn${uploadingFile || pendingAttachment ? ' active' : ''}`}
+              title="Attach a file"
               aria-label="Attach file"
+              disabled={sending || Boolean(uploadingFile)}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setAttachNotice(true)
-                textareaRef.current?.focus()
-              }}
+              onClick={() => fileInputRef.current?.click()}
             >
               <Paperclip size={14} strokeWidth={1.75} />
             </button>
@@ -1239,7 +2053,6 @@ function MessageInput({
                 aria-label="Insert emoji"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setAttachNotice(false)
                   setEmojiPickerOpen((o) => !o)
                   textareaRef.current?.focus()
                 }}
@@ -1267,8 +2080,8 @@ function MessageInput({
 
             <button
               type="button"
-              className="chat-composer-action-btn"
-              title="Mention a teammate"
+              className={`chat-composer-action-btn${trigger?.kind === 'mention' ? ' active' : ''}`}
+              title="Mention a teammate (@)"
               aria-label="Mention a teammate"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insertAtCursor('@')}
@@ -1278,27 +2091,23 @@ function MessageInput({
 
             <button
               type="button"
-              className="chat-composer-action-btn"
+              className={`chat-composer-action-btn${trigger?.kind === 'task' ? ' active' : ''}`}
               title={`Reference a task (#${exampleCode})`}
               aria-label={`Reference a task (#${exampleCode})`}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => insertAtCursor(`#${examplePrefix}-`)}
+              onClick={() => insertAtCursor('#')}
             >
               <CheckSquare size={14} strokeWidth={1.75} />
             </button>
-
-            {attachNotice && (
-              <span className="chat-composer-inline-note">File attachments coming soon</span>
-            )}
           </div>
 
           <button
             type="button"
             className="chat-send-btn"
-            onClick={submit}
-            disabled={!text.trim() || sending}
-            title={`Send (${isMac ? 'Return' : 'Enter'})`}
-            aria-label="Send message"
+            onClick={() => void submit()}
+            disabled={!canSend}
+            title={`${sendTitle} (${isMac ? 'Return' : 'Enter'})`}
+            aria-label={submitAriaLabel}
           >
             {sending
               ? <Loader2 size={14} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
@@ -1306,14 +2115,75 @@ function MessageInput({
           </button>
         </div>
       </div>
-      <div className={`chat-input-hint${isFocused ? ' visible' : ''}`}>
-        <span>
-          <strong>{isMac ? 'Return' : 'Enter'}</strong> to send ·{' '}
-          <strong>{isMac ? 'Shift + Return' : 'Shift + Enter'}</strong> new line ·{' '}
-          Type <strong>#{exampleCode}</strong> to link a task
-        </span>
-      </div>
+
+      {showHints && (
+        <div className={`chat-input-hint${isFocused ? ' visible' : ''}`}>
+          <span>
+            <strong>{isMac ? 'Return' : 'Enter'}</strong> to send ·{' '}
+            <strong>{isMac ? 'Shift + Return' : 'Shift + Enter'}</strong> new line ·{' '}
+            Type <strong>@</strong> to mention · <strong>#{exampleCode}</strong> for tasks
+          </span>
+        </div>
+      )}
     </div>
+  )
+}
+
+function MessageInput({
+  channelId,
+  channelName,
+  channelType,
+  matchedProject,
+  members,
+  tasks,
+}: {
+  channelId: string
+  channelName: string
+  channelType: Channel['type']
+  matchedProject: Project | null
+  members: MentionCandidate[]
+  tasks: TaskAutocompleteItem[]
+}) {
+  const sendMessage = useChatStore((s) => s.sendMessage)
+  const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const cleanChannelName = channelName.replace(/^#+/, '')
+  const examplePrefix = matchedProject
+    ? (matchedProject.key?.trim().toUpperCase() || deriveProjectPrefix(matchedProject.name))
+    : 'MOB'
+  const exampleCode = `${examplePrefix}-1`
+
+  const handleTyping = useCallback(() => {
+    messagesApi.typingStart(channelId)
+    if (typingTimeout.current) clearTimeout(typingTimeout.current)
+    typingTimeout.current = setTimeout(() => messagesApi.typingStop(channelId), 2000)
+  }, [channelId])
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeout.current) clearTimeout(typingTimeout.current)
+    }
+  }, [channelId])
+
+  const placeholder = channelType === 'DIRECT'
+    ? `Message ${cleanChannelName}`
+    : `Message #${cleanChannelName}`
+
+  return (
+    <ChatComposer
+      contextKey={`channel:${channelId}`}
+      placeholder={placeholder}
+      sendTitle="Send"
+      submitAriaLabel="Send message"
+      maxHeight={160}
+      showHints
+      exampleCode={exampleCode}
+      members={members}
+      tasks={tasks}
+      onTyping={handleTyping}
+      onSubmit={(content, fileId) => sendMessage(channelId, content, fileId)}
+      variant="channel"
+    />
   )
 }
 
@@ -1337,12 +2207,16 @@ function MessageThread({
   onCreateTask,
   onOpenThread,
   linkedTasksByMsgId,
+  mentionNames,
+  currentUserName,
 }: {
   channel: Channel
   channelName: string
   onCreateTask: (msg: ChatMessage) => void
   onOpenThread: (parentId: string) => void
   linkedTasksByMsgId: Record<string, { id: string; title: string; code: string }>
+  mentionNames: string[]
+  currentUserName?: string | null
 }) {
   const channelId = channel.id
   const msgs = useChatStore((s) => s.messagesByChannel[channelId] ?? EMPTY_MSGS)
@@ -1558,6 +2432,8 @@ function MessageThread({
                         onCreateTask={onCreateTask}
                         onOpenThread={onOpenThread}
                         linkedTask={linkedTasksByMsgId[msg.id]}
+                        mentionNames={mentionNames}
+                        currentUserName={currentUserName}
                       />
                     )}
                   </div>
@@ -1599,6 +2475,10 @@ function ThreadPanel({
   onClose,
   onCreateTask,
   hasOpenModal,
+  members,
+  mentionNames,
+  tasks,
+  exampleCode,
 }: {
   channel: Channel
   channelName: string
@@ -1606,6 +2486,10 @@ function ThreadPanel({
   onClose: () => void
   onCreateTask: (msg: ChatMessage) => void
   hasOpenModal: boolean
+  members: MentionCandidate[]
+  mentionNames: string[]
+  tasks: TaskAutocompleteItem[]
+  exampleCode: string
 }) {
   const replies = useChatStore((s) => s.repliesByParentId[parentMsg.id] ?? EMPTY_MSGS)
   const loading = useChatStore((s) => s.repliesLoading[parentMsg.id] ?? false)
@@ -1615,25 +2499,13 @@ function ThreadPanel({
   const toggleReaction = useChatStore((s) => s.toggleReaction)
   const user = useAuthStore((s) => s.user)
 
-  const [replyText, setReplyText] = useState('')
-  const [sending, setSending] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const repliesEndRef = useRef<HTMLDivElement>(null)
 
   const cleanName = channelName.replace(/^#+/, '')
   const subtitle = channel.type === 'DIRECT' ? cleanName : `#${cleanName}`
-
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    const nextHeight = Math.min(el.scrollHeight, 120)
-    el.style.height = `${nextHeight}px`
-    el.style.overflowY = el.scrollHeight > 120 ? 'auto' : 'hidden'
-  }, [replyText])
 
   useEffect(() => {
     if (replies.length > 0) {
@@ -1643,28 +2515,13 @@ function ThreadPanel({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !hasOpenModal && !editingId) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !hasOpenModal && !editingId) {
         onClose()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose, hasOpenModal, editingId])
-
-  const submitReply = async () => {
-    const content = replyText.trim()
-    if (!content || sending) return
-    setSending(true)
-    setReplyText('')
-    try {
-      await sendReply(channel.id, parentMsg.id, content)
-    } catch {
-      setReplyText(content)
-    } finally {
-      setSending(false)
-    }
-    textareaRef.current?.focus()
-  }
 
   const startEdit = (id: string, content: string) => { setEditingId(id); setEditText(content) }
   const cancelEdit = () => { setEditingId(null); setEditText('') }
@@ -1705,6 +2562,8 @@ function ThreadPanel({
             onDelete={(id) => deleteMessage(id, channel.id)}
             onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
             onCreateTask={onCreateTask}
+            mentionNames={mentionNames}
+            currentUserName={user?.displayName}
           />
         </div>
 
@@ -1757,6 +2616,8 @@ function ThreadPanel({
                 onDelete={(id) => deleteMessage(id, channel.id)}
                 onReact={(id, emoji) => toggleReaction(id, channel.id, emoji)}
                 onCreateTask={onCreateTask}
+                mentionNames={mentionNames}
+                currentUserName={user?.displayName}
               />
             )
           })
@@ -1764,38 +2625,19 @@ function ThreadPanel({
         <div ref={repliesEndRef} style={{ height: 1 }} />
       </div>
 
-      <div className="chat-thread-composer">
-        <div className="chat-input-box">
-          <textarea
-            ref={textareaRef}
-            className="chat-input"
-            placeholder="Reply in thread…"
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                submitReply()
-              }
-            }}
-            rows={1}
-          />
-          <div className="chat-composer-footer" style={{ justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className="chat-send-btn"
-              onClick={submitReply}
-              disabled={!replyText.trim() || sending}
-              title="Send reply (Enter)"
-              aria-label="Send reply"
-            >
-              {sending
-                ? <Loader2 size={14} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
-                : <Send size={14} strokeWidth={2} />}
-            </button>
-          </div>
-        </div>
-      </div>
+      <ChatComposer
+        contextKey={`thread:${channel.id}:${parentMsg.id}`}
+        placeholder="Reply in thread…"
+        sendTitle="Send reply"
+        submitAriaLabel="Send reply"
+        maxHeight={120}
+        showHints={false}
+        exampleCode={exampleCode}
+        members={members}
+        tasks={tasks}
+        onSubmit={(content, fileId) => sendReply(channel.id, parentMsg.id, content, fileId)}
+        variant="thread"
+      />
     </aside>
   )
 }
@@ -1817,10 +2659,16 @@ export function ChatPage() {
   const showCreateChannel = useChatStore((s) => s.showCreateChannel)
   const setShowCreateChannel = useChatStore((s) => s.setShowCreateChannel)
   const user = useAuthStore((s) => s.user)
+  const workspaceId = useAuthStore((s) => s.tenant?.workspaceId)
   const setLabel = useBreadcrumbStore((s) => s.setLabel)
   const projects = useTaskStore((s) => s.projects)
+  const fetchProjects = useTaskStore((s) => s.fetchProjects)
+  const tasksByColumn = useTaskStore((s) => s.tasksByColumn)
   const setActiveProject = useTaskStore((s) => s.setActiveProject)
   const navigate = useNavigate()
+
+  const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([])
+  const [fetchedTasks, setFetchedTasks] = useState<Task[]>([])
 
   const [searchParams, setSearchParams] = useSearchParams()
   const channelParam = searchParams.get('channel')
@@ -1850,6 +2698,42 @@ export function ChatPage() {
     connectRealtime()
     return () => setLabel(null)
   }, [connectRealtime, setLabel])
+
+  // Load workspace members once per workspace for @mention autocomplete and highlighting
+  useEffect(() => {
+    if (!workspaceId) return
+    let active = true
+    workspaceSettingsApi.getMembers(workspaceId)
+      .then((list) => {
+        if (active) setWorkspaceMembers(list)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [workspaceId])
+
+  // Ensure projects and tasks across the workspace are cached for #task autocomplete
+  useEffect(() => {
+    if (projects.length === 0) {
+      fetchProjects().catch(() => {})
+    }
+  }, [projects.length, fetchProjects])
+
+  const projectsKey = useMemo(() => projects.map((p) => p.id).join(','), [projects])
+
+  useEffect(() => {
+    if (projects.length === 0) return
+    let active = true
+    Promise.allSettled(projects.map((p) => tasksApi.list({ projectId: p.id })))
+      .then((results) => {
+        if (!active) return
+        const combined: Task[] = []
+        for (const res of results) {
+          if (res.status === 'fulfilled') combined.push(...res.value)
+        }
+        setFetchedTasks(combined)
+      })
+    return () => { active = false }
+  }, [projectsKey, projects])
 
   // Auto-select first channel or channel from URL param
   useEffect(() => {
@@ -1934,6 +2818,66 @@ export function ChatPage() {
     navigate('/workspace/tasks')
   }
 
+  const mentionMembers = useMemo<MentionCandidate[]>(() => {
+    const byId = new Map<string, MentionCandidate>()
+    for (const m of workspaceMembers) {
+      byId.set(m.id, { id: m.id, displayName: m.displayName, email: m.email, role: m.role })
+    }
+    for (const ch of channels) {
+      for (const cm of ch.members) {
+        if (cm.user?.id && !byId.has(cm.user.id)) {
+          byId.set(cm.user.id, { id: cm.user.id, displayName: cm.user.displayName })
+        }
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      const aSelf = a.id === user?.id ? 1 : 0
+      const bSelf = b.id === user?.id ? 1 : 0
+      if (aSelf !== bSelf) return aSelf - bSelf
+      return a.displayName.localeCompare(b.displayName)
+    })
+  }, [workspaceMembers, channels, user?.id])
+
+  const mentionNames = useMemo(
+    () => mentionMembers.map((m) => m.displayName),
+    [mentionMembers]
+  )
+
+  const taskAutocompleteItems = useMemo<TaskAutocompleteItem[]>(() => {
+    const byId = new Map<string, Task>()
+    for (const t of fetchedTasks) {
+      byId.set(t.id, t)
+    }
+    for (const t of Object.values(tasksByColumn).flat()) {
+      byId.set(t.id, t)
+    }
+    const projById = new Map(projects.map((p) => [p.id, p]))
+    return Array.from(byId.values())
+      .sort((a, b) => {
+        const aMatched = matchedProject && a.projectId === matchedProject.id ? 0 : 1
+        const bMatched = matchedProject && b.projectId === matchedProject.id ? 0 : 1
+        if (aMatched !== bMatched) return aMatched - bMatched
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      })
+      .map((task) => {
+        const proj = projById.get(task.projectId) ?? null
+        const statusMeta = STATUS_CONFIG[task.status] ?? STATUS_CONFIG.TODO
+        return {
+          task,
+          code: formatTaskCode(task, proj),
+          projectName: proj?.name ?? 'Project',
+          statusColor: statusMeta.color,
+        }
+      })
+  }, [fetchedTasks, tasksByColumn, projects, matchedProject])
+
+  const matchedExampleCode = useMemo(() => {
+    const prefix = matchedProject
+      ? (matchedProject.key?.trim().toUpperCase() || deriveProjectPrefix(matchedProject.name))
+      : 'MOB'
+    return `${prefix}-1`
+  }, [matchedProject])
+
   return (
     <div className="chat-page">
       {/* ── Main area (fills full workspace shell) ── */}
@@ -1992,6 +2936,8 @@ export function ChatPage() {
             onCreateTask={(m) => setMsgToTaskSource(m)}
             onOpenThread={(parentId) => openThread(parentId)}
             linkedTasksByMsgId={linkedTasksByMsgId}
+            mentionNames={mentionNames}
+            currentUserName={user?.displayName}
           />
 
           {/* Typing indicator */}
@@ -2012,6 +2958,8 @@ export function ChatPage() {
             channelName={activeChannelName}
             channelType={activeChannel.type}
             matchedProject={matchedProject}
+            members={mentionMembers}
+            tasks={taskAutocompleteItems}
           />
         </div>
       ) : (
@@ -2040,6 +2988,10 @@ export function ChatPage() {
             onClose={closeThread}
             onCreateTask={(m) => setMsgToTaskSource(m)}
             hasOpenModal={Boolean(showCreateChannel || showCreateDM || msgToTaskSource)}
+            members={mentionMembers}
+            mentionNames={mentionNames}
+            tasks={taskAutocompleteItems}
+            exampleCode={matchedExampleCode}
           />
         )
       })()}

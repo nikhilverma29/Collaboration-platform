@@ -161,10 +161,10 @@ interface ChatState {
   fetchChannels:        () => Promise<void>
   setActiveChannel:     (channelId: string) => Promise<void>
   fetchMessages:        (channelId: string, before?: string) => Promise<void>
-  sendMessage:          (channelId: string, content: string) => Promise<void>
+  sendMessage:          (channelId: string, content: string, fileId?: string | null) => Promise<void>
   openThread:           (messageId: string) => Promise<void>
   closeThread:          () => void
-  sendReply:            (channelId: string, parentId: string, content: string) => Promise<void>
+  sendReply:            (channelId: string, parentId: string, content: string, fileId?: string | null) => Promise<void>
   editMessage:          (messageId: string, channelId: string, content: string) => Promise<void>
   deleteMessage:        (messageId: string, channelId: string) => Promise<void>
   toggleReaction:       (messageId: string, channelId: string, emoji: string) => Promise<void>
@@ -417,15 +417,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   closeThread: () => set({ activeThreadParentId: null }),
 
-  sendReply: async (channelId, parentId, content) => {
-    const reply = await messagesApi.send({ channelId, parentId, content })
+  sendReply: async (channelId, parentId, content, fileId) => {
+    const reply = await messagesApi.send({
+      channelId,
+      parentId,
+      content,
+      ...(fileId ? { fileId } : {}),
+    })
     get().addIncomingMessage(reply)
   },
 
   // ── Messages ──────────────────────────────────────────────────────────────
 
-  sendMessage: async (channelId, content) => {
-    const msg = await messagesApi.send({ channelId, content })
+  sendMessage: async (channelId, content, fileId) => {
+    const msg = await messagesApi.send({
+      channelId,
+      content,
+      ...(fileId ? { fileId } : {}),
+    })
     get().addIncomingMessage(msg)
   },
 
