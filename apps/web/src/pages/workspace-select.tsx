@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus,
@@ -15,6 +15,7 @@ import {
 import api from '@/lib/api'
 import { ThemeSelector } from '@/components/theme-selector'
 import { useAuthStore } from '@/stores/auth-store'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 import type { ApiSuccess, Workspace, WorkspaceMembership, WorkspaceRole } from '@/types'
 
 function extractInviteCode(raw: string): string {
@@ -49,153 +50,103 @@ function extractInviteCode(raw: string): string {
   return trimmed
 }
 
+function getLastUsedStorageKey(userId?: string): string {
+  return `syncra_last_workspace_id:${userId ?? 'anon'}`
+}
+
+function readLastUsedWorkspaceId(userId?: string): string | null {
+  try {
+    return localStorage.getItem(getLastUsedStorageKey(userId))
+  } catch {
+    return null
+  }
+}
+
+function saveLastUsedWorkspaceId(userId: string | undefined, workspaceId: string) {
+  try {
+    localStorage.setItem(getLastUsedStorageKey(userId), workspaceId)
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Role icons + labels
 // ---------------------------------------------------------------------------
 
-const ROLE_META: Record<WorkspaceRole, { label: string; icon: React.ElementType; color: string }> = {
-  OWNER:    { label: 'Owner',   icon: Crown,    color: 'var(--accent-brand)' },
-  ADMIN:    { label: 'Admin',   icon: Shield,   color: 'var(--priority-medium)' },
-  MANAGER:  { label: 'Manager', icon: Briefcase,color: 'var(--success)' },
-  EMPLOYEE: { label: 'Member',  icon: User,     color: 'var(--text-secondary)' },
+const ROLE_META: Record<WorkspaceRole, { label: string; icon: React.ElementType; tone: string }> = {
+  OWNER:    { label: 'Owner',   icon: Crown,     tone: 'owner' },
+  ADMIN:    { label: 'Admin',   icon: Shield,    tone: 'admin' },
+  MANAGER:  { label: 'Manager', icon: Briefcase, tone: 'manager' },
+  EMPLOYEE: { label: 'Member',  icon: User,      tone: 'employee' },
 }
 
 // ---------------------------------------------------------------------------
-// WorkspaceCard
+// WorkspaceRow — compact single-band row (~72px)
 // ---------------------------------------------------------------------------
 
-interface WorkspaceCardProps {
+interface WorkspaceRowProps {
   membership: WorkspaceMembership
+  isLastUsed: boolean
   onSelect: (workspace: Workspace) => void
   loading: boolean
 }
 
-function WorkspaceCard({ membership, onSelect, loading }: WorkspaceCardProps) {
+function WorkspaceRow({ membership, isLastUsed, onSelect, loading }: WorkspaceRowProps) {
   const { workspace, role } = membership
-  const meta = ROLE_META[role]
+  const meta = ROLE_META[role] ?? ROLE_META.EMPLOYEE
   const RoleIcon = meta.icon
-
-  const initial = workspace.name[0]?.toUpperCase() ?? '?'
+  const initial = getInitials(workspace.name)
+  const memberCount = workspace._count?.members
+  const hasMemberCount = typeof memberCount === 'number'
 
   return (
     <button
+      type="button"
       onClick={() => onSelect(workspace)}
       disabled={loading}
-      style={{
-        background: 'var(--surface-card)',
-        border: '1px solid var(--border-card)',
-        borderRadius: '0.75rem',
-        padding: '1.25rem',
-        textAlign: 'left',
-        cursor: loading ? 'wait' : 'pointer',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.875rem',
-        transition: 'all var(--duration-fast) var(--ease-standard)',
-        width: '100%',
-        opacity: loading ? 0.6 : 1,
-      }}
-      onMouseEnter={(e) => {
-        if (!loading) {
-          const el = e.currentTarget
-          el.style.borderColor = 'var(--accent-brand)'
-          el.style.boxShadow = '0 0 0 3px var(--accent-ghost)'
-          el.style.transform = 'translateY(-1px)'
-        }
-      }}
-      onMouseLeave={(e) => {
-        const el = e.currentTarget
-        el.style.borderColor = 'var(--border-card)'
-        el.style.boxShadow = 'none'
-        el.style.transform = 'none'
-      }}
+      className={`ws-select-row${isLastUsed ? ' last-used' : ''}`}
     >
-      {/* Header row */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-        {/* Workspace avatar */}
-        <div
-          style={{
-            width: '2.5rem',
-            height: '2.5rem',
-            borderRadius: '0.5rem',
-            background: 'var(--accent-ghost)',
-            border: '1px solid var(--border-zone)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '1rem',
-            fontWeight: 800,
-            color: 'var(--accent-brand)',
-            flexShrink: 0,
-            letterSpacing: '-0.02em',
-          }}
-        >
-          {workspace.logoUrl ? (
-            <img
-              src={workspace.logoUrl}
-              alt={workspace.name}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '0.4375rem' }}
-            />
-          ) : (
-            initial
-          )}
-        </div>
-
-        {/* Name + slug */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontSize: '0.9375rem',
-              fontWeight: 600,
-              color: 'var(--text-primary)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {workspace.name}
-          </div>
-          <div
-            style={{
-              fontSize: '0.75rem',
-              color: 'var(--text-tertiary)',
-              marginTop: '0.1875rem',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            syncra.app/{workspace.slug}
-          </div>
-        </div>
-
-        {/* Arrow */}
-        <ArrowRight
-          size={16}
-          strokeWidth={1.75}
-          style={{ color: 'var(--text-disabled)', flexShrink: 0, marginTop: '0.1875rem' }}
-        />
+      <div
+        className="ws-select-avatar"
+        style={workspace.logoUrl ? undefined : { background: getAvatarColor(workspace.name) }}
+      >
+        {workspace.logoUrl ? (
+          <img src={workspace.logoUrl} alt={workspace.name} className="ws-select-avatar-img" />
+        ) : (
+          initial
+        )}
       </div>
 
-      {/* Role badge */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.3125rem',
-            padding: '0.1875rem 0.5rem',
-            borderRadius: '0.25rem',
-            background: `${meta.color}14`,
-            border: `1px solid ${meta.color}30`,
-            fontSize: '0.6875rem',
-            fontWeight: 600,
-            color: meta.color,
-          }}
-        >
-          <RoleIcon size={10} strokeWidth={2} />
-          {meta.label}
+      <div className="ws-select-row-body">
+        <div className="ws-select-row-title-line">
+          <span className="ws-select-row-name">{workspace.name}</span>
+          <span className={`ws-select-role-badge ${meta.tone}`}>
+            <RoleIcon size={10} strokeWidth={2.1} />
+            {meta.label}
+          </span>
+          {isLastUsed && <span className="ws-select-last-pill">Last used</span>}
         </div>
+        <div className="ws-select-row-meta">
+          <span className="ws-select-row-slug">syncra.app/{workspace.slug}</span>
+          {hasMemberCount && (
+            <>
+              <span className="ws-select-meta-sep" aria-hidden="true">·</span>
+              <span>{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="ws-select-row-action">
+        {loading ? (
+          <Loader2 size={15} className="animate-spin" />
+        ) : (
+          <>
+            {isLastUsed && <span className="ws-select-continue">Continue</span>}
+            <ArrowRight size={16} strokeWidth={1.85} className="ws-select-row-arrow" />
+          </>
+        )}
       </div>
     </button>
   )
@@ -209,6 +160,9 @@ export default function WorkspaceSelectPage() {
   const navigate = useNavigate()
   const { user, memberships, setMemberships, setTenant, logout } = useAuthStore()
 
+  const [lastUsedWorkspaceId, setLastUsedWorkspaceId] = useState<string | null>(() =>
+    readLastUsedWorkspaceId(user?.id)
+  )
   const [loadingWorkspace, setLoadingWorkspace] = useState<string | null>(null)
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [hasFetched, setHasFetched] = useState(false)
@@ -221,9 +175,16 @@ export default function WorkspaceSelectPage() {
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joinLoading, setJoinLoading] = useState(false)
 
-  // Fetch memberships on mount if not already loaded
   useEffect(() => {
-    if (memberships.length > 0) return
+    setLastUsedWorkspaceId(readLastUsedWorkspaceId(user?.id))
+  }, [user?.id])
+
+  // Always refresh memberships so member counts and roles stay accurate.
+  // Preloaded memberships immediately mark the view ready so skeletons never get stuck.
+  useEffect(() => {
+    if (useAuthStore.getState().memberships.length > 0) {
+      setHasFetched(true)
+    }
 
     let cancelled = false
 
@@ -232,11 +193,14 @@ export default function WorkspaceSelectPage() {
         const res = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
         if (!cancelled) {
           setMemberships(res.data.data)
+          setFetchError(null)
           setHasFetched(true)
         }
       } catch {
         if (!cancelled) {
-          setFetchError('Could not load your workspaces. Please refresh.')
+          if (useAuthStore.getState().memberships.length === 0) {
+            setFetchError('Could not load your workspaces. Please refresh.')
+          }
           setHasFetched(true)
         }
       }
@@ -244,12 +208,25 @@ export default function WorkspaceSelectPage() {
 
     fetchMemberships()
     return () => { cancelled = true }
-  }, [])
+  }, [setMemberships])
+
+  const sortedMemberships = useMemo(() => {
+    if (!lastUsedWorkspaceId) return memberships
+    const lastIdx = memberships.findIndex((m) => m.workspace.id === lastUsedWorkspaceId)
+    if (lastIdx <= 0) return memberships
+    const copy = [...memberships]
+    const [last] = copy.splice(lastIdx, 1)
+    copy.unshift(last)
+    return copy
+  }, [memberships, lastUsedWorkspaceId])
 
   async function handleSelect(workspace: Workspace, explicitMembership?: WorkspaceMembership) {
     setLoadingWorkspace(workspace.id)
     try {
       await api.post(`/workspaces/${workspace.id}/switch`)
+      saveLastUsedWorkspaceId(user?.id, workspace.id)
+      setLastUsedWorkspaceId(workspace.id)
+
       // Use explicit fresh membership when called right after create/join to avoid stale state closure
       const membership =
         explicitMembership ?? memberships.find((m) => m.workspace.id === workspace.id)
@@ -292,7 +269,6 @@ export default function WorkspaceSelectPage() {
         name: createName.trim(),
         slug: createName.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
       })
-      // Refresh memberships and pass fresh membership explicitly
       const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
       setMemberships(wsRes.data.data)
       const createdMembership = wsRes.data.data.find((m) => m.workspace.id === res.data.data.id)
@@ -367,330 +343,243 @@ export default function WorkspaceSelectPage() {
     navigate('/login', { replace: true })
   }
 
-  // Loading = fetch hasn't completed yet (distinct from having 0 results)
-  const isLoading = !hasFetched && !fetchError
+  // Only show skeletons when we have nothing loaded yet and are still waiting
+  const isLoading = !hasFetched && !fetchError && memberships.length === 0
+  const hasWorkspaces = memberships.length > 0
 
   return (
-    <div
-      style={{
-        minHeight: '100dvh',
-        background: 'var(--background)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1.5rem',
-        position: 'relative',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Background glow */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          top: '-20%',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '50rem',
-          height: '35rem',
-          background: 'radial-gradient(ellipse at center, var(--accent-ghost) 0%, transparent 65%)',
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      />
-
-      {/* Content */}
-      <div
-        className="animate-fade-in"
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          width: '100%',
-          maxWidth: '28rem',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '1.5rem',
-        }}
-      >
-        {/* Header */}
-        <div style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              width: '2.5rem',
-              height: '2.5rem',
-              borderRadius: '0.625rem',
-              background: 'var(--accent-brand)',
-              color: 'var(--accent-foreground)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 800,
-              fontSize: '1.1rem',
-              letterSpacing: '-0.03em',
-              margin: '0 auto 1rem',
-            }}
-          >
-            S
-          </div>
-          <h1
-            style={{
-              fontSize: '1.25rem',
-              fontWeight: 700,
-              color: 'var(--text-primary)',
-              letterSpacing: '-0.015em',
-            }}
-          >
-            Choose a workspace
-          </h1>
-          <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.3125rem' }}>
-            Signed in as{' '}
-            <strong style={{ color: 'var(--text-primary)' }}>{user?.email}</strong>
-          </p>
+    <div className="ws-select-shell">
+      {/* Shared top chrome matching /login */}
+      <header className="ws-select-topbar">
+        <div className="auth-brand">
+          <div className="auth-brand-mark" aria-hidden="true">S</div>
+          <span className="auth-brand-wordmark">Syncra</span>
         </div>
+        <ThemeSelector />
+      </header>
 
-        {/* Error */}
-        {fetchError && (
-          <div
-            style={{
-              padding: '0.75rem',
-              borderRadius: '0.5rem',
-              background: 'var(--error-subtle)',
-              border: '1px solid var(--error)',
-              fontSize: '0.8125rem',
-              color: 'var(--error)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <AlertCircle size={14} />
-            {fetchError}
-          </div>
-        )}
-
-        {/* Loading skeleton */}
-        {isLoading && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {[1, 2].map((n) => (
-              <div
-                key={n}
-                className="skeleton"
-                style={{ height: '6rem', borderRadius: '0.75rem' }}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Workspace list */}
-        {memberships.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}>
-            {memberships.map((m) => (
-              <WorkspaceCard
-                key={m.workspace.id}
-                membership={m}
-                onSelect={handleSelect}
-                loading={loadingWorkspace === m.workspace.id}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* No workspaces */}
-        {!isLoading && !fetchError && memberships.length === 0 && !creating && !joining && (
-          <div
-            style={{
-              textAlign: 'center',
-              padding: '2rem 1rem',
-              color: 'var(--text-secondary)',
-              fontSize: '0.875rem',
-            }}
-          >
-            You're not part of any workspace yet.
-          </div>
-        )}
-
-        {/* Create or Join workspace */}
-        {creating ? (
-          <form
-            onSubmit={handleCreate}
-            style={{
-              background: 'var(--surface-card)',
-              border: '1px solid var(--border-card)',
-              borderRadius: '0.75rem',
-              padding: '1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.875rem',
-            }}
-          >
-            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              Create a workspace
-            </h2>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="ws-name">Workspace name</label>
-              <input
-                id="ws-name"
-                type="text"
-                className={`form-input${createError ? ' error' : ''}`}
-                placeholder="e.g. Acme Inc"
-                value={createName}
-                onChange={(e) => {
-                  setCreateName(e.target.value)
-                  setCreateError(null)
-                }}
-                disabled={createLoading}
-                autoFocus
-              />
-              {createError && (
-                <span className="form-error">
-                  <AlertCircle size={11} />
-                  {createError}
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+      <main className="ws-select-main">
+        <div className="ws-select-card">
+          {/* Card Header + account/sign-out */}
+          <div className="ws-select-header">
+            <h1 className="ws-select-title">Choose a workspace</h1>
+            <div className="ws-select-account-row">
+              <span className="ws-select-signed-in">
+                Signed in as{' '}
+                <strong className="ws-select-email">{user?.email}</strong>
+              </span>
+              <span className="ws-select-meta-sep" aria-hidden="true">·</span>
               <button
                 type="button"
-                className="btn btn-ghost"
-                onClick={() => { setCreating(false); setCreateName(''); setCreateError(null) }}
-                disabled={createLoading}
-                style={{ flex: 1 }}
+                className="ws-select-signout-btn"
+                onClick={handleLogout}
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={createLoading}
-                style={{ flex: 1 }}
-              >
-                {createLoading ? <Loader2 size={14} className="animate-spin" /> : 'Create'}
+                <LogOut size={12} strokeWidth={2} style={{ flexShrink: 0 }} />
+                <span>Not you? Sign out</span>
               </button>
             </div>
-          </form>
-        ) : joining ? (
-          <form
-            onSubmit={handleJoin}
-            style={{
-              background: 'var(--surface-card)',
-              border: '1px solid var(--border-card)',
-              borderRadius: '0.75rem',
-              padding: '1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.875rem',
-            }}
-          >
-            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              Join with invite code
-            </h2>
-
-            <div className="form-field">
-              <label className="form-label" htmlFor="ws-invite">Invite code or link</label>
-              <input
-                id="ws-invite"
-                type="text"
-                className={`form-input${joinError ? ' error' : ''}`}
-                placeholder="Paste invite code or /join/... link"
-                value={inviteInput}
-                onChange={(e) => {
-                  setInviteInput(e.target.value)
-                  setJoinError(null)
-                }}
-                disabled={joinLoading}
-                autoFocus
-              />
-              {joinError && (
-                <span className="form-error">
-                  <AlertCircle size={11} />
-                  {joinError}
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => { setJoining(false); setInviteInput(''); setJoinError(null) }}
-                disabled={joinLoading}
-                style={{ flex: 1 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={joinLoading}
-                style={{ flex: 1 }}
-              >
-                {joinLoading ? <Loader2 size={14} className="animate-spin" /> : 'Join workspace'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div style={{ display: 'flex', gap: '0.625rem', flexWrap: 'wrap' }}>
-            <button
-              className="btn btn-secondary"
-              onClick={() => {
-                setJoining(false)
-                setInviteInput('')
-                setJoinError(null)
-                setCreating(true)
-              }}
-              style={{ flex: '1 1 11rem', gap: '0.5rem' }}
-            >
-              <Plus size={15} strokeWidth={2} />
-              Create new workspace
-            </button>
-            <button
-              className="btn btn-secondary"
-              onClick={() => {
-                setCreating(false)
-                setCreateName('')
-                setCreateError(null)
-                setJoining(true)
-              }}
-              style={{ flex: '1 1 11rem', gap: '0.5rem' }}
-            >
-              <UserPlus size={15} strokeWidth={2} />
-              Join with invite code
-            </button>
           </div>
-        )}
 
-        {/* Logout */}
-        <button
-          onClick={handleLogout}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.375rem',
-            fontSize: '0.75rem',
-            color: 'var(--text-tertiary)',
-            cursor: 'pointer',
-            background: 'none',
-            border: 'none',
-            padding: '0.25rem',
-            transition: 'color var(--duration-fast) var(--ease-standard)',
-            margin: '0 auto',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--error)')}
-          onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-tertiary)')}
-        >
-          <LogOut size={12} />
-          Sign out
-        </button>
+          {/* Fetch Error */}
+          {fetchError && (
+            <div className="ws-select-error-banner">
+              <AlertCircle size={14} style={{ flexShrink: 0 }} />
+              <span>{fetchError}</span>
+            </div>
+          )}
 
-        {/* Theme selector */}
-        <div style={{ marginTop: '1.25rem', display: 'flex', justifyContent: 'center' }}>
-          <ThemeSelector />
+          {/* Loading skeletons — strictly only when 0 rows loaded */}
+          {isLoading && (
+            <div className="ws-select-list">
+              {[1, 2].map((n) => (
+                <div
+                  key={n}
+                  className="skeleton"
+                  style={{ height: '4.625rem', borderRadius: '0.625rem' }}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Workspace rows */}
+          {hasWorkspaces && (
+            <div className="ws-select-list">
+              {sortedMemberships.map((m) => (
+                <WorkspaceRow
+                  key={m.workspace.id}
+                  membership={m}
+                  isLastUsed={m.workspace.id === lastUsedWorkspaceId}
+                  onSelect={handleSelect}
+                  loading={loadingWorkspace === m.workspace.id}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* New-user welcome empty state */}
+          {!isLoading && !fetchError && !hasWorkspaces && !creating && !joining && (
+            <div className="ws-select-empty">
+              <p className="ws-select-empty-title">Welcome to Syncra</p>
+              <p className="ws-select-empty-desc">
+                You&apos;re not part of any workspace yet. Create your own or join a team with an invite code.
+              </p>
+              <div className="ws-select-empty-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary ws-select-empty-btn"
+                  onClick={() => {
+                    setJoining(false)
+                    setInviteInput('')
+                    setJoinError(null)
+                    setCreating(true)
+                  }}
+                >
+                  <Plus size={15} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  <span>Create your workspace</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary ws-select-empty-btn"
+                  onClick={() => {
+                    setCreating(false)
+                    setCreateName('')
+                    setCreateError(null)
+                    setJoining(true)
+                  }}
+                >
+                  <UserPlus size={15} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  <span>Join with invite code</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Create or Join inline form / returning-user secondary actions */}
+          {creating ? (
+            <form onSubmit={handleCreate} className="ws-select-inline-form">
+              <h2 className="ws-select-form-title">Create a workspace</h2>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="ws-name">Workspace name</label>
+                <input
+                  id="ws-name"
+                  type="text"
+                  className={`form-input${createError ? ' error' : ''}`}
+                  placeholder="e.g. Acme Inc"
+                  value={createName}
+                  onChange={(e) => {
+                    setCreateName(e.target.value)
+                    setCreateError(null)
+                  }}
+                  disabled={createLoading}
+                  autoFocus
+                />
+                {createError && (
+                  <span className="form-error">
+                    <AlertCircle size={11} />
+                    {createError}
+                  </span>
+                )}
+              </div>
+
+              <div className="ws-select-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => { setCreating(false); setCreateName(''); setCreateError(null) }}
+                  disabled={createLoading}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={createLoading}
+                >
+                  {createLoading ? <Loader2 size={14} className="animate-spin" /> : 'Create'}
+                </button>
+              </div>
+            </form>
+          ) : joining ? (
+            <form onSubmit={handleJoin} className="ws-select-inline-form">
+              <h2 className="ws-select-form-title">Join with invite code</h2>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="ws-invite">Invite code or link</label>
+                <input
+                  id="ws-invite"
+                  type="text"
+                  className={`form-input${joinError ? ' error' : ''}`}
+                  placeholder="Paste invite code or /join/... link"
+                  value={inviteInput}
+                  onChange={(e) => {
+                    setInviteInput(e.target.value)
+                    setJoinError(null)
+                  }}
+                  disabled={joinLoading}
+                  autoFocus
+                />
+                {joinError && (
+                  <span className="form-error">
+                    <AlertCircle size={11} />
+                    {joinError}
+                  </span>
+                )}
+              </div>
+
+              <div className="ws-select-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => { setJoining(false); setInviteInput(''); setJoinError(null) }}
+                  disabled={joinLoading}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={joinLoading}
+                >
+                  {joinLoading ? <Loader2 size={14} className="animate-spin" /> : 'Join workspace'}
+                </button>
+              </div>
+            </form>
+          ) : hasWorkspaces ? (
+            <>
+              <div className="ws-select-divider" aria-hidden="true" />
+              <div className="ws-select-secondary-actions">
+                <button
+                  type="button"
+                  className="ws-select-action-btn"
+                  onClick={() => {
+                    setJoining(false)
+                    setInviteInput('')
+                    setJoinError(null)
+                    setCreating(true)
+                  }}
+                >
+                  <Plus size={15} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  <span>Create new workspace</span>
+                </button>
+                <button
+                  type="button"
+                  className="ws-select-action-btn"
+                  onClick={() => {
+                    setCreating(false)
+                    setCreateName('')
+                    setCreateError(null)
+                    setJoining(true)
+                  }}
+                >
+                  <UserPlus size={15} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  <span>Join with invite code</span>
+                </button>
+              </div>
+            </>
+          ) : null}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

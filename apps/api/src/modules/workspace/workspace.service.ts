@@ -119,7 +119,11 @@ export class WorkspaceService {
     const memberships = await prisma.workspaceMember.findMany({
       where: { userId },
       include: {
-        workspace: true
+        workspace: {
+          include: {
+            _count: { select: { members: true } },
+          },
+        },
       },
       orderBy: {
         joinedAt: "asc"

@@ -41,6 +41,7 @@ export interface Workspace {
   ownerId: string
   createdAt: string
   updatedAt: string
+  _count?: { members: number }
 }
 
 export interface WorkspaceMembership {
