@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  User, Building2, Users, ChevronRight, ChevronDown, Check,
+  User, Building2, Users, ChevronDown, Check,
   Loader2, AlertCircle, Copy, CheckCheck, Trash2,
   ShieldCheck, Crown, Briefcase, Eye, EyeOff, X, Link2, RotateCcw, Lock, LogOut,
 } from 'lucide-react'
@@ -79,10 +79,10 @@ function StatusBanner({ type, message }: { type: 'success' | 'error'; message: s
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: '0.5rem',
-      padding: '0.5rem 0.75rem', borderRadius: '0.5rem', marginBottom: '0.25rem',
+      padding: '0.5rem 0.75rem', borderRadius: '0.5rem', marginBottom: '0.5rem',
       background: type === 'success' ? 'var(--success-subtle)' : 'var(--error-subtle)',
       border: `1px solid ${type === 'success' ? 'var(--success)' : 'var(--error)'}30`,
-      fontSize: '0.8125rem', color: type === 'success' ? 'var(--success)' : 'var(--error)',
+      fontSize: '13px', color: type === 'success' ? 'var(--success)' : 'var(--error)',
     }}>
       {type === 'success' ? <Check size={13} strokeWidth={2.5} /> : <AlertCircle size={13} strokeWidth={2} />}
       {message}
@@ -187,32 +187,30 @@ function ProfileSection() {
   }
 
   return (
-    <div className="settings-sections">
-      {/* Account details */}
-      <div className="settings-card">
-        <div className="settings-card-header">
-          <h3 className="settings-card-title">Account details</h3>
-          <p className="settings-card-desc">Your display name, avatar, and email address.</p>
+    <div>
+      {/* Account */}
+      <section className="settings-section">
+        <div className="settings-section-head">
+          <h2 className="settings-section-heading">Account</h2>
         </div>
-        <div className="settings-card-body">
-          {status && <StatusBanner type={status.type} message={status.msg} />}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.375rem' }}>
-            <Avatar name={displayName || user?.displayName || '?'} size={52} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {user?.displayName}
-              </div>
-              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '0.125rem' }}>
-                {user?.email}
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-                Initials avatar generated from your display name
-              </div>
-            </div>
-          </div>
+        {status && <StatusBanner type={status.type} message={status.msg} />}
 
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="profile-display-name">Display Name</label>
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <span className="settings-row-label">Avatar</span>
+            <span className="settings-row-desc">Generated from your display name</span>
+          </div>
+          <div className="settings-row-control end">
+            <Avatar name={displayName || user?.displayName || '?'} size={40} />
+          </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="profile-display-name">Display name</label>
+            <span className="settings-row-desc">Shown across chat, tasks, and mentions</span>
+          </div>
+          <div className="settings-row-control">
             <input
               id="profile-display-name"
               className="settings-input"
@@ -222,9 +220,14 @@ function ProfileSection() {
               placeholder="Your display name"
             />
           </div>
+        </div>
 
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="profile-email">Email address</label>
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="profile-email">Email address</label>
+            <span className="settings-row-desc">Cannot be changed from here</span>
+          </div>
+          <div className="settings-row-control">
             <div className="settings-input-wrap">
               <input
                 id="profile-email"
@@ -235,27 +238,31 @@ function ProfileSection() {
               />
               <Lock size={13} strokeWidth={1.85} className="settings-input-lock" aria-hidden="true" />
             </div>
-            <p className="settings-hint">Email cannot be changed from here.</p>
           </div>
         </div>
-        <div className="settings-card-footer">
-          <button className="settings-btn primary" onClick={saveProfile} disabled={saving || !isNameDirty}>
+
+        <div className="settings-section-actions">
+          <button type="button" className="settings-btn primary" onClick={saveProfile} disabled={saving || !isNameDirty}>
             {saving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
             Save Changes
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Password */}
-      <div className="settings-card">
-        <div className="settings-card-header">
-          <h3 className="settings-card-title">Change Password</h3>
-          <p className="settings-card-desc">Use a strong password with at least 8 characters.</p>
+      <section className="settings-section">
+        <div className="settings-section-head">
+          <h2 className="settings-section-heading">Password</h2>
+          <p className="settings-section-sub">Use a strong password with at least 8 characters.</p>
         </div>
-        <div className="settings-card-body">
-          {pwdStatus && <StatusBanner type={pwdStatus.type} message={pwdStatus.msg} />}
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="settings-curr-pwd">Current Password</label>
+        {pwdStatus && <StatusBanner type={pwdStatus.type} message={pwdStatus.msg} />}
+
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="settings-curr-pwd">Current password</label>
+            <span className="settings-row-desc">Verify your identity before changing</span>
+          </div>
+          <div className="settings-row-control">
             <SettingsPasswordInput
               id="settings-curr-pwd"
               value={currPwd}
@@ -264,8 +271,14 @@ function ProfileSection() {
               autoComplete="current-password"
             />
           </div>
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="settings-new-pwd">New Password</label>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="settings-new-pwd">New password</label>
+            <span className="settings-row-desc">At least 8 characters</span>
+          </div>
+          <div className="settings-row-control">
             <SettingsPasswordInput
               id="settings-new-pwd"
               value={newPwd}
@@ -274,8 +287,14 @@ function ProfileSection() {
               autoComplete="new-password"
             />
           </div>
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="settings-conf-pwd">Confirm New Password</label>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="settings-conf-pwd">Confirm password</label>
+            <span className="settings-row-desc">Re-enter your new password</span>
+          </div>
+          <div className="settings-row-control">
             <SettingsPasswordInput
               id="settings-conf-pwd"
               value={confPwd}
@@ -286,32 +305,27 @@ function ProfileSection() {
             />
           </div>
         </div>
-        <div className="settings-card-footer">
-          <button className="settings-btn primary" onClick={changePassword} disabled={pwdSaving || !isPwdReady}>
+
+        <div className="settings-section-actions">
+          <button type="button" className="settings-btn primary" onClick={changePassword} disabled={pwdSaving || !isPwdReady}>
             {pwdSaving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
             Update Password
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Session */}
-      <div className="settings-card">
-        <div className="settings-card-header">
-          <h3 className="settings-card-title">Session</h3>
-          <p className="settings-card-desc">Manage your current signed-in session on this device.</p>
+      <section className="settings-section">
+        <div className="settings-session-row">
+          <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>
+            Signed in as <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{user?.email}</strong>
+          </span>
+          <button type="button" className="settings-btn secondary" onClick={handleLogout}>
+            <LogOut size={13} strokeWidth={1.85} />
+            Sign out
+          </button>
         </div>
-        <div className="settings-card-body">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              Signed in as <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{user?.email}</strong>
-            </span>
-            <button type="button" className="settings-btn secondary" onClick={handleLogout}>
-              <LogOut size={13} strokeWidth={1.85} />
-              Sign out
-            </button>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   )
 }
@@ -379,17 +393,19 @@ function InviteShareCard() {
   }
 
   return (
-    <div className="settings-card">
-      <div className="settings-card-header">
-        <h3 className="settings-card-title">Invite Teammates</h3>
-        <p className="settings-card-desc">
-          Share this link or code with teammates. Opening the link lets them sign in or register and join automatically.
-        </p>
+    <section className="settings-section">
+      <div className="settings-section-head">
+        <h2 className="settings-section-heading">Invite teammates</h2>
+        <p className="settings-section-sub">Share a link or code to add members to this workspace.</p>
       </div>
-      <div className="settings-card-body">
-        {regenStatus && <StatusBanner type={regenStatus.type} message={regenStatus.msg} />}
-        <div className="settings-field">
-          <label className="settings-label">Invite Link</label>
+      {regenStatus && <StatusBanner type={regenStatus.type} message={regenStatus.msg} />}
+
+      <div className="settings-row wide-control">
+        <div className="settings-row-meta">
+          <span className="settings-row-label">Invite link</span>
+          <span className="settings-row-desc">Anyone with this link joins as a Member</span>
+        </div>
+        <div className="settings-row-control">
           <div className="settings-copy-row">
             <div className="settings-invite-value" title={inviteLink || undefined}>
               {inviteLink || '—'}
@@ -405,9 +421,14 @@ function InviteShareCard() {
             </button>
           </div>
         </div>
+      </div>
 
-        <div className="settings-field">
-          <label className="settings-label">Invite Code</label>
+      <div className="settings-row wide-control">
+        <div className="settings-row-meta">
+          <span className="settings-row-label">Invite code</span>
+          <span className="settings-row-desc">Share this code on the workspace chooser</span>
+        </div>
+        <div className="settings-row-control">
           <div className="settings-copy-row">
             <div className="settings-invite-value code">
               {inviteCode || '—'}
@@ -422,17 +443,36 @@ function InviteShareCard() {
               {copiedCode ? 'Copied!' : 'Copy Code'}
             </button>
           </div>
-          <p className="settings-hint">
-            Anyone with this link joins as a Member. Links stay active until regenerated.
-          </p>
         </div>
       </div>
 
       {canRegenerate && (
-        <div className="settings-card-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
-          {confirmRegenerate ? (
-            <>
-              <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45, flex: '1 1 16rem' }}>
+        <>
+          <div className="settings-row wide-control">
+            <div className="settings-row-meta">
+              <span className="settings-row-label">Reset invite link</span>
+              <span className="settings-row-desc">Links stay active until regenerated</span>
+            </div>
+            <div className="settings-row-control end">
+              {!confirmRegenerate && (
+                <button
+                  type="button"
+                  className="settings-btn danger-outline"
+                  onClick={() => {
+                    setRegenStatus(null)
+                    setConfirmRegenerate(true)
+                  }}
+                >
+                  <RotateCcw size={13} strokeWidth={1.75} />
+                  Regenerate Link &amp; Code
+                </button>
+              )}
+            </div>
+          </div>
+
+          {confirmRegenerate && (
+            <div className="settings-regen-confirm">
+              <span style={{ fontSize: '12.5px', color: 'var(--text-primary)', lineHeight: 1.45, flex: '1 1 16rem' }}>
                 This immediately invalidates the current invite link and code. Anyone who hasn&apos;t joined yet will need the new one.
               </span>
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexShrink: 0 }}>
@@ -456,23 +496,11 @@ function InviteShareCard() {
                   {regenerating ? 'Regenerating…' : 'Confirm Regenerate'}
                 </button>
               </div>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="settings-btn danger-outline"
-              onClick={() => {
-                setRegenStatus(null)
-                setConfirmRegenerate(true)
-              }}
-            >
-              <RotateCcw size={13} strokeWidth={1.75} />
-              Regenerate Link &amp; Code
-            </button>
+            </div>
           )}
-        </div>
+        </>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -524,16 +552,19 @@ function WorkspaceSection() {
   }
 
   return (
-    <div className="settings-sections">
-      <div className="settings-card">
-        <div className="settings-card-header">
-          <h3 className="settings-card-title">General details</h3>
-          <p className="settings-card-desc">Manage your workspace name, slug, and unique identifier.</p>
+    <div>
+      <section className="settings-section">
+        <div className="settings-section-head">
+          <h2 className="settings-section-heading">General</h2>
         </div>
-        <div className="settings-card-body">
-          {status && <StatusBanner type={status.type} message={status.msg} />}
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="ws-settings-name">Workspace Name</label>
+        {status && <StatusBanner type={status.type} message={status.msg} />}
+
+        <div className="settings-row">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="ws-settings-name">Workspace name</label>
+            <span className="settings-row-desc">Displayed in the topbar and sidebar</span>
+          </div>
+          <div className="settings-row-control">
             <input
               id="ws-settings-name"
               className="settings-input"
@@ -544,15 +575,21 @@ function WorkspaceSection() {
               placeholder="Workspace name"
             />
           </div>
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="ws-settings-slug">Workspace Slug</label>
+        </div>
+
+        <div className="settings-row wide-control">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="ws-settings-slug">Workspace slug</label>
+            <span className="settings-row-desc">Permanent URL identifier</span>
+          </div>
+          <div className="settings-row-control">
             <div className="settings-copy-row">
               <input
                 id="ws-settings-slug"
                 className="settings-input"
                 value={workspace?.slug ?? ''}
                 disabled
-                style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: '13px' }}
+                style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: '12.5px' }}
               />
               <button
                 type="button"
@@ -564,17 +601,22 @@ function WorkspaceSection() {
                 {copiedSlug ? 'Copied!' : 'Copy'}
               </button>
             </div>
-            <p className="settings-hint">Slug is permanent and cannot be changed.</p>
           </div>
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="ws-settings-id">Workspace ID</label>
+        </div>
+
+        <div className="settings-row wide-control">
+          <div className="settings-row-meta">
+            <label className="settings-row-label" htmlFor="ws-settings-id">Workspace ID</label>
+            <span className="settings-row-desc">Used for API and support</span>
+          </div>
+          <div className="settings-row-control">
             <div className="settings-copy-row">
               <input
                 id="ws-settings-id"
                 className="settings-input"
                 value={workspace?.id ?? ''}
                 disabled
-                style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: '12.5px' }}
+                style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: '12px' }}
               />
               <button
                 type="button"
@@ -588,9 +630,10 @@ function WorkspaceSection() {
             </div>
           </div>
         </div>
-        <div className="settings-card-footer">
+
+        <div className="settings-section-actions">
           {canEditWorkspace ? (
-            <button className="settings-btn primary" onClick={save} disabled={saving || !isNameDirty}>
+            <button type="button" className="settings-btn primary" onClick={save} disabled={saving || !isNameDirty}>
               {saving ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Check size={13} strokeWidth={2.5} />}
               Save Changes
             </button>
@@ -600,7 +643,7 @@ function WorkspaceSection() {
             </p>
           )}
         </div>
-      </div>
+      </section>
     </div>
   )
 }
@@ -660,26 +703,22 @@ function MembersSection() {
   }
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem', gap: '0.5rem', color: 'var(--text-tertiary)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem', gap: '0.5rem', color: 'var(--text-secondary)' }}>
       <Loader2 size={18} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} />
-      <span style={{ fontSize: '0.875rem' }}>Loading members…</span>
+      <span style={{ fontSize: '13.5px' }}>Loading members…</span>
     </div>
   )
 
   return (
-    <div className="settings-sections">
+    <div>
       {canInvite && <InviteShareCard />}
-      <div className="settings-card">
-        <div className="settings-card-header">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <h3 className="settings-card-title">Team directory</h3>
-              <p className="settings-card-desc">{members.length} {members.length === 1 ? 'person' : 'people'} in this workspace.</p>
-            </div>
-          </div>
+      <section className="settings-section">
+        <div className="settings-section-head">
+          <h2 className="settings-section-heading">Team directory</h2>
+          <p className="settings-section-sub">{members.length} {members.length === 1 ? 'person' : 'people'} in this workspace.</p>
         </div>
 
-        {error && <div style={{ padding: '0.75rem 1.25rem 0' }}><StatusBanner type="error" message={error} /></div>}
+        {error && <div style={{ marginTop: '0.75rem' }}><StatusBanner type="error" message={error} /></div>}
 
         <div className="settings-member-list">
           {members.map(member => {
@@ -752,7 +791,7 @@ function MembersSection() {
             )
           })}
         </div>
-      </div>
+      </section>
 
       {/* Confirm remove dialog */}
       {confirmRemove && (
@@ -795,14 +834,16 @@ export function SettingsPage() {
   const [section, setSection] = useState<SettingsSection>('profile')
 
   const NAV: { id: SettingsSection; label: string; icon: React.ElementType; desc: string }[] = [
-    { id: 'profile',   label: 'Profile',   icon: User,      desc: 'Name and password' },
-    { id: 'workspace', label: 'Workspace', icon: Building2, desc: 'Name, slug, and ID' },
-    { id: 'members',   label: 'Members',   icon: Users,     desc: 'Manage team access' },
+    { id: 'profile',   label: 'Profile',   icon: User,      desc: 'Manage your account details, password, and active session.' },
+    { id: 'workspace', label: 'Workspace', icon: Building2, desc: 'Manage your workspace name, slug, and unique identifier.' },
+    { id: 'members',   label: 'Members',   icon: Users,     desc: 'Invite teammates and manage workspace roles and access.' },
   ]
+
+  const currentNav = NAV.find(n => n.id === section) ?? NAV[0]
 
   return (
     <div className="settings-page">
-      {/* Sidebar nav */}
+      {/* Sleek flat sidebar nav */}
       <aside className="settings-nav">
         <div className="settings-nav-header">Settings</div>
         {NAV.map(item => {
@@ -811,28 +852,24 @@ export function SettingsPage() {
           return (
             <button
               key={item.id}
+              type="button"
               className={`settings-nav-item${active ? ' active' : ''}`}
               onClick={() => setSection(item.id)}
             >
-              <div className="settings-nav-icon">
-                <Icon size={14} strokeWidth={1.75} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-                <div className="settings-nav-label">{item.label}</div>
-                <div className="settings-nav-desc">{item.desc}</div>
-              </div>
-              <ChevronRight size={12} strokeWidth={2} className="settings-nav-chevron" aria-hidden="true" />
+              <Icon size={15} strokeWidth={1.85} style={{ flexShrink: 0 }} />
+              <span>{item.label}</span>
             </button>
           )
         })}
       </aside>
 
-      {/* Content */}
+      {/* Open canvas content */}
       <main className="settings-content">
         <div className="settings-inner">
-          <div className="settings-section-title">
-            {NAV.find(n => n.id === section)?.label}
-          </div>
+          <header className="settings-page-header">
+            <h1 className="settings-section-title">{currentNav.label}</h1>
+            <p className="settings-section-desc">{currentNav.desc}</p>
+          </header>
           {section === 'profile'   && <ProfileSection />}
           {section === 'workspace' && <WorkspaceSection />}
           {section === 'members'   && <MembersSection />}
