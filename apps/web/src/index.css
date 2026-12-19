@@ -4332,10 +4332,11 @@ html.dark .topbar {
 
 .settings-invite-btn {
   height: 2.5rem;
-  width: 7.75rem;
-  min-width: 7.75rem;
+  width: 8.5rem;
+  min-width: 8.5rem;
   flex-shrink: 0;
   justify-content: center;
+  white-space: nowrap;
 }
 
 /* ── Role badges (matching /workspace-select palette) ── */

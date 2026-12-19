@@ -795,7 +795,7 @@ export function SettingsPage() {
   const [section, setSection] = useState<SettingsSection>('profile')
 
   const NAV: { id: SettingsSection; label: string; icon: React.ElementType; desc: string }[] = [
-    { id: 'profile',   label: 'Profile',   icon: User,      desc: 'Your name and password' },
+    { id: 'profile',   label: 'Profile',   icon: User,      desc: 'Name and password' },
     { id: 'workspace', label: 'Workspace', icon: Building2, desc: 'Name, slug, and ID' },
     { id: 'members',   label: 'Members',   icon: Users,     desc: 'Manage team access' },
   ]
