@@ -940,24 +940,30 @@ html.dark .rail {
   position: absolute;
   top: -0.3125rem;
   right: -0.4375rem;
-  min-width: 0.875rem;
-  height: 0.875rem;
-  padding: 0 0.1875rem;
+  min-width: 0.9375rem;
+  height: 0.9375rem;
+  padding: 0 0.25rem;
   border-radius: 9999px;
-  background: var(--error);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
+  background: #27272a;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 1.5px solid var(--surface-rail, var(--background));
   pointer-events: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: none;
   letter-spacing: 0.01em;
   z-index: 2;
   white-space: nowrap;
+}
+
+.dark .rail-item-badge {
+  background: #e5e7eb;
+  color: #0a0a0a;
 }
 
 .rail-item-dot {
@@ -1259,19 +1265,25 @@ html.dark .rail {
 }
 .sidebar-section-retry:hover { background: var(--surface-hover); color: var(--text-primary); }
 
-/* Unread badge — red count pill */
+/* Unread badge — quiet monochrome count pill */
 .sidebar-unread-badge {
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1;
-  padding: 2px 6px;
-  border-radius: 9999px;
-  background: var(--error);
-  color: #fff;
-  min-width: 1rem;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.07);
+  color: #374151;
+  min-width: 1.125rem;
   text-align: center;
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+}
+
+.dark .sidebar-unread-badge {
+  background: rgba(255, 255, 255, 0.09);
+  color: #d1d5db;
 }
 
 /* Neutral badge (e.g. "3 tasks") */
