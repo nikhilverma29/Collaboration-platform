@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   Hash, Lock, Plus, Send, Smile,
   Edit3, Trash2, X, Loader2, MessageSquare,
   Users, CheckSquare, Paperclip, AtSign, User,
   AlertCircle, ArrowUp, Minus, Flag, ArrowDown,
   Copy, Check, Download, FileText, FileImage, ExternalLink, RotateCcw,
-  ChevronRight, ListTodo, Info,
+  ChevronRight, ListTodo, Info, MoreHorizontal, Link2,
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -770,6 +770,28 @@ function shouldOpenPickerDown(triggerEl: HTMLElement | null): boolean {
   return rect.top < 190
 }
 
+function shouldDockToolbarInside(msgEl: HTMLElement | null): boolean {
+  if (!msgEl) return false
+  const rect = msgEl.getBoundingClientRect()
+  const scrollParent = msgEl.closest('.chat-thread, .chat-thread-panel-body')
+  if (scrollParent) {
+    const parentRect = scrollParent.getBoundingClientRect()
+    return rect.top - parentRect.top < 28
+  }
+  return rect.top < 90
+}
+
+function shouldOpenMenuUp(triggerEl: HTMLElement | null): boolean {
+  if (!triggerEl) return false
+  const rect = triggerEl.getBoundingClientRect()
+  const scrollParent = triggerEl.closest('.chat-thread, .chat-thread-panel-body')
+  if (scrollParent) {
+    const parentRect = scrollParent.getBoundingClientRect()
+    return parentRect.bottom - rect.bottom < 110 && rect.top - parentRect.top > 110
+  }
+  return typeof window !== 'undefined' && window.innerHeight - rect.bottom < 110
+}
+
 function MessageBubble({
   msg,
   isMine,
@@ -790,7 +812,7 @@ function MessageBubble({
   isContinued?: boolean
   inThread?: boolean
   onEdit: (id: string, content: string) => void
-  onDelete: (id: string) => void
+  onDelete: (id: string) => void | Promise<void>
   onReact: (id: string, emoji: string) => void
   onCreateTask: (msg: ChatMessage) => void
   onOpenThread?: (parentId: string) => void
@@ -803,12 +825,53 @@ function MessageBubble({
   const [hovered, setHovered] = useState(false)
   const [toolbarEmojiOpen, setToolbarEmojiOpen] = useState(false)
   const [inlineEmojiOpen, setInlineEmojiOpen] = useState(false)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [copiedKind, setCopiedKind] = useState<'text' | 'link' | null>(null)
   const [pickerDown, setPickerDown] = useState(false)
+  const [menuOpenUp, setMenuOpenUp] = useState(false)
+  const [dockInside, setDockInside] = useState(false)
+  const msgRef = useRef<HTMLDivElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!confirmDeleteOpen && !moreMenuOpen && !toolbarEmojiOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
+        setConfirmDeleteOpen(false)
+        setMoreMenuOpen(false)
+        setToolbarEmojiOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setConfirmDeleteOpen(false)
+        setMoreMenuOpen(false)
+        setToolbarEmojiOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [confirmDeleteOpen, moreMenuOpen, toolbarEmojiOpen])
 
   if (msg.isDeleted) {
     return (
-      <div className="chat-message deleted">
+      <div id={!inThread ? `msg-${msg.id}` : undefined} className="chat-message deleted">
         <div style={{ width: 28, flexShrink: 0 }} />
         <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
           [This message was deleted]
@@ -816,6 +879,26 @@ function MessageBubble({
       </div>
     )
   }
+
+  const handleCopyAction = async (kind: 'text' | 'link') => {
+    const payload =
+      kind === 'text'
+        ? msg.content
+        : `${window.location.origin}/workspace/chat?channel=${msg.channelId}#msg-${msg.id}`
+    try {
+      await navigator.clipboard.writeText(payload)
+      setCopiedKind(kind)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedKind(null)
+        setMoreMenuOpen(false)
+      }, 750)
+    } catch {
+      setMoreMenuOpen(false)
+    }
+  }
+
+  const toolbarVisible = hovered || confirmDeleteOpen || moreMenuOpen || toolbarEmojiOpen
 
   const isSyntheticAttachmentCaption =
     Boolean(msg.file) && msg.content.trim() === `[Attachment: ${msg.file!.name}]`
@@ -840,12 +923,18 @@ function MessageBubble({
 
   return (
     <div
-      className={`chat-message${hovered ? ' hovered' : ''}${isContinued ? ' continued' : ''}`}
-      onMouseEnter={() => setHovered(true)}
+      ref={msgRef}
+      id={!inThread ? `msg-${msg.id}` : undefined}
+      className={`chat-message${toolbarVisible ? ' hovered' : ''}${isContinued ? ' continued' : ''}`}
+      onMouseEnter={(e) => {
+        setDockInside(shouldDockToolbarInside(e.currentTarget))
+        setHovered(true)
+      }}
       onMouseLeave={() => {
         setHovered(false)
         setToolbarEmojiOpen(false)
         setInlineEmojiOpen(false)
+        setMoreMenuOpen(false)
       }}
     >
       {/* Avatar or Gutter */}
@@ -1000,86 +1089,190 @@ function MessageBubble({
         })()}
       </div>
 
-      {/* Action toolbar (on hover) */}
-      {hovered && (
-        <div className="chat-message-actions">
-          {!inThread && onOpenThread && (
-            <button
-              type="button"
-              className="chat-action-btn"
-              onClick={() => onOpenThread(msg.id)}
-              title="Reply in thread"
-              aria-label="Reply in thread"
-            >
-              <MessageSquare size={13} strokeWidth={1.75} />
-            </button>
-          )}
-
-          {/* Create Task button */}
-          <button
-            type="button"
-            className="chat-action-btn"
-            onClick={() => onCreateTask(msg)}
-            title="Create task from message"
-            aria-label="Create task from message"
-          >
-            <CheckSquare size={13} strokeWidth={1.75} />
-          </button>
-
-          {/* Emoji picker */}
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="chat-action-btn"
-              onClick={(e) => {
-                const openDown = shouldOpenPickerDown(e.currentTarget)
-                setPickerDown(openDown)
-                setInlineEmojiOpen(false)
-                setToolbarEmojiOpen((o) => !o)
-              }}
-              title="Add reaction"
-              aria-label="Add reaction"
-            >
-              <Smile size={13} strokeWidth={1.75} />
-            </button>
-            {toolbarEmojiOpen && (
-              <div className={`chat-emoji-picker align-right${pickerDown ? ' open-down' : ''}`}>
-                {QUICK_EMOJIS.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    className="chat-emoji-btn"
-                    onClick={() => {
-                      onReact(msg.id, e)
-                      setToolbarEmojiOpen(false)
-                    }}
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {isMine && (
+      {/* Action toolbar (on hover / while menu or delete confirmation is open) */}
+      {toolbarVisible && (
+        <div
+          ref={actionsRef}
+          className={`chat-message-actions${dockInside ? ' dock-inside' : ''}`}
+        >
+          {confirmDeleteOpen ? (
+            <div className="chat-action-confirm" role="alertdialog" aria-label="Confirm delete message">
+              <span className="chat-action-confirm-label">Delete?</span>
+              <button
+                type="button"
+                className="chat-action-confirm-cancel"
+                disabled={deleting}
+                onClick={() => setConfirmDeleteOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="chat-action-confirm-delete"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true)
+                  try {
+                    await onDelete(msg.id)
+                    setConfirmDeleteOpen(false)
+                  } finally {
+                    setDeleting(false)
+                  }
+                }}
+              >
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          ) : (
             <>
+              {!inThread && onOpenThread && (
+                <button
+                  type="button"
+                  className="chat-action-btn"
+                  onClick={() => onOpenThread(msg.id)}
+                  title="Reply in thread"
+                  aria-label="Reply in thread"
+                >
+                  <MessageSquare size={13} strokeWidth={1.75} />
+                </button>
+              )}
+
+              {/* Create Task button */}
               <button
                 type="button"
                 className="chat-action-btn"
-                onClick={() => onEdit(msg.id, msg.content)}
-                title="Edit message"
-                aria-label="Edit message"
+                onClick={() => onCreateTask(msg)}
+                title="Create task from message"
+                aria-label="Create task from message"
               >
-                <Edit3 size={13} strokeWidth={1.75} />
+                <CheckSquare size={13} strokeWidth={1.75} />
               </button>
-              <button
-                type="button"
-                className="chat-action-btn danger"
-                onClick={() => onDelete(msg.id)}
-                title="Delete message"
-                aria-label="Delete message"
-              >
-                <Trash2 size={13} strokeWidth={1.75} />
-              </button>
+
+              {/* Emoji picker */}
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className={`chat-action-btn${toolbarEmojiOpen ? ' active' : ''}`}
+                  onClick={(e) => {
+                    const openDown = shouldOpenPickerDown(e.currentTarget)
+                    setPickerDown(openDown)
+                    setInlineEmojiOpen(false)
+                    setMoreMenuOpen(false)
+                    setToolbarEmojiOpen((o) => !o)
+                  }}
+                  title="Add reaction"
+                  aria-label="Add reaction"
+                  aria-expanded={toolbarEmojiOpen}
+                >
+                  <Smile size={13} strokeWidth={1.75} />
+                </button>
+                {toolbarEmojiOpen && (
+                  <div className={`chat-emoji-picker align-right${pickerDown ? ' open-down' : ''}`}>
+                    {QUICK_EMOJIS.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        className="chat-emoji-btn"
+                        onClick={() => {
+                          onReact(msg.id, e)
+                          setToolbarEmojiOpen(false)
+                        }}
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {isMine && (
+                <button
+                  type="button"
+                  className="chat-action-btn"
+                  onClick={() => {
+                    setToolbarEmojiOpen(false)
+                    setMoreMenuOpen(false)
+                    onEdit(msg.id, msg.content)
+                  }}
+                  title="Edit message"
+                  aria-label="Edit message"
+                >
+                  <Edit3 size={13} strokeWidth={1.75} />
+                </button>
+              )}
+
+              {/* Overflow menu (⋯) */}
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className={`chat-action-btn${moreMenuOpen ? ' active' : ''}`}
+                  onClick={(e) => {
+                    setMenuOpenUp(shouldOpenMenuUp(e.currentTarget))
+                    setToolbarEmojiOpen(false)
+                    setInlineEmojiOpen(false)
+                    setCopiedKind(null)
+                    setMoreMenuOpen((o) => !o)
+                  }}
+                  title="More actions"
+                  aria-label="More actions"
+                  aria-expanded={moreMenuOpen}
+                >
+                  <MoreHorizontal size={13} strokeWidth={1.9} />
+                </button>
+                {moreMenuOpen && (
+                  <div
+                    className={`chat-action-menu${menuOpenUp ? ' open-up' : ''}`}
+                    role="menu"
+                    aria-label="Message actions"
+                  >
+                    <button
+                      type="button"
+                      className={`chat-action-menu-item${copiedKind === 'text' ? ' copied' : ''}`}
+                      role="menuitem"
+                      onClick={() => void handleCopyAction('text')}
+                    >
+                      {copiedKind === 'text' ? (
+                        <Check size={13} strokeWidth={2.2} />
+                      ) : (
+                        <Copy size={13} strokeWidth={1.8} />
+                      )}
+                      <span>{copiedKind === 'text' ? 'Copied' : 'Copy text'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`chat-action-menu-item${copiedKind === 'link' ? ' copied' : ''}`}
+                      role="menuitem"
+                      onClick={() => void handleCopyAction('link')}
+                    >
+                      {copiedKind === 'link' ? (
+                        <Check size={13} strokeWidth={2.2} />
+                      ) : (
+                        <Link2 size={13} strokeWidth={1.8} />
+                      )}
+                      <span>{copiedKind === 'link' ? 'Copied' : 'Copy link'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {isMine && (
+                <>
+                  <span className="chat-action-sep" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="chat-action-btn danger"
+                    onClick={() => {
+                      setToolbarEmojiOpen(false)
+                      setMoreMenuOpen(false)
+                      setConfirmDeleteOpen(true)
+                    }}
+                    title="Delete message"
+                    aria-label="Delete message"
+                  >
+                    <Trash2 size={13} strokeWidth={1.75} />
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
@@ -2280,12 +2473,14 @@ function MessageThread({
   const [isScrolledUp, setIsScrolledUp] = useState(false)
   const [unseenCount, setUnseenCount] = useState(0)
 
+  const location = useLocation()
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const newDividerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
   const prevChannelIdRef = useRef<string | null>(null)
   const prevMsgCountRef = useRef(0)
+  const handledHashRef = useRef<string | null>(null)
 
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
     const el = scrollContainerRef.current
@@ -2320,6 +2515,18 @@ function MessageThread({
       requestAnimationFrame(() => {
         const container = scrollContainerRef.current
         if (!container) return
+        if (location.hash.startsWith('#msg-')) {
+          const targetEl = document.getElementById(location.hash.slice(1))
+          if (targetEl && container.contains(targetEl)) {
+            targetEl.scrollIntoView({ behavior: 'auto', block: 'center' })
+            handledHashRef.current = `${channelId}:${location.hash}`
+            const dist = container.scrollHeight - container.scrollTop - container.clientHeight
+            const nearBottom = dist <= 80
+            isNearBottomRef.current = nearBottom
+            setIsScrolledUp(!nearBottom)
+            return
+          }
+        }
         const dividerEl = newDividerRef.current
         if (dividerEl) {
           const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
@@ -2352,7 +2559,28 @@ function MessageThread({
         setUnseenCount((prev) => prev + delta)
       }
     }
-  }, [channelId, msgs, messagesLoading, user?.id])
+  }, [channelId, msgs, messagesLoading, user?.id, location.hash])
+
+  // Deep-scroll when clicking or landing on a #msg-<id> link within the loaded channel
+  useEffect(() => {
+    if (!location.hash.startsWith('#msg-')) return
+    const key = `${channelId}:${location.hash}`
+    if (handledHashRef.current === key) return
+    const targetId = location.hash.slice(5)
+    if (!msgs.some((m) => m.id === targetId)) return
+    requestAnimationFrame(() => {
+      const container = scrollContainerRef.current
+      const targetEl = document.getElementById(`msg-${targetId}`)
+      if (container && targetEl && container.contains(targetEl)) {
+        handledHashRef.current = key
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        const dist = container.scrollHeight - container.scrollTop - container.clientHeight
+        const nearBottom = dist <= 80
+        isNearBottomRef.current = nearBottom
+        setIsScrolledUp(!nearBottom)
+      }
+    })
+  }, [channelId, msgs, location.hash])
 
   const handleThreadScroll = () => {
     const el = scrollContainerRef.current

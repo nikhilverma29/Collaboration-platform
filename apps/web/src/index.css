@@ -5049,7 +5049,7 @@ html.dark .topbar {
 
 .chat-thread-inner {
   min-height: 100%;
-  padding: 0.75rem 0 1rem;
+  padding: 1.25rem 0 1rem;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -5133,18 +5133,34 @@ html.dark .topbar {
 .chat-message {
   display: flex;
   gap: 0.625rem;
-  padding: 0.25rem 1rem;
+  padding: 0.5rem 1rem;
   transition: background var(--duration-fast) var(--ease-standard);
   position: relative;
 }
+.chat-message:not(.continued) {
+  margin-top: 0.3125rem;
+}
+.chat-date-divider + div > .chat-message:not(.continued),
+.chat-thread-root > .chat-message:not(.continued) {
+  margin-top: 0;
+}
 .chat-message:hover,
-.chat-message.hovered { background: var(--surface-hover); }
+.chat-message.hovered {
+  background: rgba(0, 0, 0, 0.028);
+}
+.dark .chat-message:hover,
+.dark .chat-message.hovered {
+  background: rgba(255, 255, 255, 0.035);
+}
+.chat-message.hovered {
+  z-index: 12;
+}
 .chat-message.deleted { opacity: 0.6; }
 
 /* Continuation message: tighter top spacing */
 .chat-message.continued {
-  padding-top: 0.0625rem;
-  padding-bottom: 0.0625rem;
+  padding-top: 0.1875rem;
+  padding-bottom: 0.1875rem;
 }
 
 /* Gutter placeholder that aligns with avatar column */
@@ -5216,19 +5232,19 @@ html.dark .topbar {
 }
 
 .chat-link {
-  color: #0284c7;
+  color: #995100;
   text-decoration: underline;
   text-underline-offset: 2px;
-  text-decoration-color: rgba(2, 132, 199, 0.4);
+  text-decoration-color: rgba(153, 81, 0, 0.30);
   word-break: break-word;
   overflow-wrap: anywhere;
 }
+.dark .chat-link {
+  color: #e2a94b;
+  text-decoration-color: rgba(226, 169, 75, 0.35);
+}
 .chat-link:hover {
   text-decoration-color: currentColor;
-}
-.dark .chat-link {
-  color: #60a5fa;
-  text-decoration-color: rgba(96, 165, 250, 0.42);
 }
 
 .chat-inline-code {
@@ -5591,15 +5607,19 @@ html.dark .topbar {
 .chat-message-actions {
   position: absolute;
   top: -0.75rem;
-  right: 1rem;
+  right: max(1rem, calc(100% - 54rem));
   display: flex;
+  align-items: center;
   gap: 0.125rem;
   background: var(--surface-elevated);
   border: 1px solid var(--border-card);
   border-radius: 0.5rem;
   padding: 0.1875rem;
   box-shadow: var(--shadow-md);
-  z-index: 10;
+  z-index: 20;
+}
+.chat-message-actions.dock-inside {
+  top: 0.375rem;
 }
 
 .chat-action-btn {
@@ -5615,8 +5635,143 @@ html.dark .topbar {
   color: var(--text-secondary);
   transition: all var(--duration-fast) var(--ease-standard);
 }
-.chat-action-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
-.chat-action-btn.danger:hover { background: var(--accent-ghost); color: var(--error); }
+.chat-action-btn:hover,
+.chat-action-btn.active {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.chat-action-btn.danger:hover {
+  background: rgba(220, 38, 38, 0.10);
+  color: #dc2626;
+}
+.dark .chat-action-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+}
+
+.chat-action-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-card);
+  margin: 0 2px;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.chat-action-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  min-width: 9.25rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-popover);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  box-sizing: border-box;
+  animation: slideInUp 0.12s var(--ease-spring) both;
+}
+.chat-action-menu.open-up {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
+:root:not(.dark) .chat-action-menu {
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+.chat-action-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 0.3125rem;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--duration-fast) var(--ease-standard),
+              color var(--duration-fast) var(--ease-standard);
+}
+.chat-action-menu-item:hover {
+  background: var(--surface-hover);
+}
+.chat-action-menu-item.copied {
+  color: var(--success);
+}
+
+.chat-action-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.1875rem;
+  height: 1.75rem;
+}
+
+.chat-action-confirm-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0 0.25rem;
+  white-space: nowrap;
+}
+
+.chat-action-confirm-cancel,
+.chat-action-confirm-delete {
+  height: 1.5rem;
+  padding: 0 0.4375rem;
+  border-radius: 0.3125rem;
+  border: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--duration-fast) var(--ease-standard),
+              color var(--duration-fast) var(--ease-standard);
+}
+
+.chat-action-confirm-cancel {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.chat-action-confirm-cancel:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.chat-action-confirm-delete {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+.chat-action-confirm-delete:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+}
+.dark .chat-action-confirm-delete {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+.dark .chat-action-confirm-delete:hover:not(:disabled) {
+  background: #ef4444;
+  color: #ffffff;
+}
+.chat-action-confirm-cancel:disabled,
+.chat-action-confirm-delete:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 
 /* ── Emoji picker ── */
 .chat-emoji-picker {
@@ -6208,7 +6363,7 @@ html.dark .topbar {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1rem 0 1rem;
+  padding: 1.25rem 0 1rem;
 }
 
 .chat-thread-panel-body .chat-date-divider {
