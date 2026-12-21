@@ -132,7 +132,7 @@ function WorkspaceRow({ membership, isLastUsed, onSelect, loading }: WorkspaceRo
           {hasMemberCount && (
             <>
               <span className="ws-select-meta-sep" aria-hidden="true">·</span>
-              <span>{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>
+              <span className="ws-select-row-members">{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>
             </>
           )}
         </div>
