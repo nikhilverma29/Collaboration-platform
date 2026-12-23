@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { projectsApi, tasksApi, boardsApi, subtasksApi, commentsApi } from '@/lib/tasks-api'
 import { getSocket, connectSocket } from '@/lib/socket'
+import { useAuthStore } from '@/stores/auth-store'
 import type { Project, Task, Board, Column, TaskStatus, CreateTaskInput, UpdateTaskInput } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -59,7 +60,45 @@ function saveCommentsToStorage(taskId: string, comments: TaskComment[]) {
 // State shape
 // ---------------------------------------------------------------------------
 
+interface ProjectCacheEntry {
+  board: Board | null
+  columns: Column[]
+  tasksByColumn: Record<string, Task[]>
+  fetchedAt: number
+}
+
+const PROJECTS_STALE_MS = 60_000
+const PROJECT_DATA_STALE_MS = 30_000
+let projectsInFlightKey: string | null = null
+let projectDataInFlightKey: string | null = null
+let projectsReqSeq = 0
+let taskReqSeq = 0
+
+function getCurrentWorkspaceId(): string | null {
+  return useAuthStore.getState().tenant?.workspaceId ?? null
+}
+
+function mirrorProjectCache(
+  projectCache: Record<string, ProjectCacheEntry>,
+  projectId: string | null,
+  tasksByColumn: Record<string, Task[]>
+): Record<string, ProjectCacheEntry> {
+  if (!projectId || !projectCache[projectId]) return projectCache
+  return {
+    ...projectCache,
+    [projectId]: {
+      ...projectCache[projectId],
+      tasksByColumn,
+    },
+  }
+}
+
 interface TaskState {
+  // Workspace-scoped cache metadata
+  cachedWorkspaceId:     string | null
+  projectsLastFetchedAt: number | null
+  projectCache:          Record<string, ProjectCacheEntry>
+
   // Projects
   projects:         Project[]
   projectsLoading:  boolean
@@ -85,8 +124,9 @@ interface TaskState {
 
   // Actions
   connectRealtime:  () => void
-  fetchProjects:    () => Promise<void>
-  setActiveProject: (projectId: string) => Promise<void>
+  clearTaskCache:   () => void
+  fetchProjects:    (opts?: { force?: boolean }) => Promise<void>
+  setActiveProject: (projectId: string, opts?: { force?: boolean }) => Promise<void>
   fetchTasks:       (projectId: string, filters?: { assigneeId?: string; priority?: string; status?: string }) => Promise<void>
   fetchTaskById:    (taskId: string) => Promise<Task | null>
 
@@ -146,7 +186,40 @@ function upsertTaskInColumns(
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
-export const useTaskStore = create<TaskState>((set, get) => ({
+export const useTaskStore = create<TaskState>((set, get) => {
+  const ensureWorkspace = (workspaceId: string | null) => {
+    const s = get()
+    if (s.cachedWorkspaceId !== null && s.cachedWorkspaceId !== workspaceId) {
+      projectsReqSeq += 1
+      taskReqSeq += 1
+      projectsInFlightKey = null
+      projectDataInFlightKey = null
+      set({
+        cachedWorkspaceId: workspaceId,
+        projectsLastFetchedAt: null,
+        projectCache: {},
+        projects: [],
+        projectsLoading: false,
+        projectsError: null,
+        activeProjectId: null,
+        activeBoard: null,
+        columns: [],
+        columnsLoading: false,
+        tasksByColumn: {},
+        tasksLoading: false,
+        tasksError: null,
+        selectedTask: null,
+      })
+    } else if (s.cachedWorkspaceId === null && workspaceId !== null) {
+      set({ cachedWorkspaceId: workspaceId })
+    }
+  }
+
+  return {
+  cachedWorkspaceId:     null,
+  projectsLastFetchedAt: null,
+  projectCache:          {},
+
   projects:        [],
   projectsLoading: false,
   projectsError:   null,
@@ -164,6 +237,29 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   subtasksByTask:  {},
   commentsByTask:  {},
+
+  clearTaskCache: () => {
+    projectsReqSeq += 1
+    taskReqSeq += 1
+    projectsInFlightKey = null
+    projectDataInFlightKey = null
+    set({
+      cachedWorkspaceId: null,
+      projectsLastFetchedAt: null,
+      projectCache: {},
+      projects: [],
+      projectsLoading: false,
+      projectsError: null,
+      activeProjectId: null,
+      activeBoard: null,
+      columns: [],
+      columnsLoading: false,
+      tasksByColumn: {},
+      tasksLoading: false,
+      tasksError: null,
+      selectedTask: null,
+    })
+  },
 
   // ── Realtime ──────────────────────────────────────────────────────────────
 
@@ -184,11 +280,13 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       set((s) => {
         const existing = s.tasksByColumn[task.columnId] ?? []
         if (existing.some((t) => t.id === task.id)) return s
+        const nextTasksByColumn = {
+          ...s.tasksByColumn,
+          [task.columnId]: [...existing, task].sort((a, b) => a.position - b.position),
+        }
         return {
-          tasksByColumn: {
-            ...s.tasksByColumn,
-            [task.columnId]: [...existing, task].sort((a, b) => a.position - b.position),
-          },
+          tasksByColumn: nextTasksByColumn,
+          projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
         }
       })
     })
@@ -198,10 +296,14 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       if (!task?.id || !task.columnId) return
       if (task.projectId !== get().activeProjectId) return
 
-      set((s) => ({
-        tasksByColumn: upsertTaskInColumns(s.tasksByColumn, task),
-        selectedTask: s.selectedTask?.id === task.id ? task : s.selectedTask,
-      }))
+      set((s) => {
+        const nextTasksByColumn = upsertTaskInColumns(s.tasksByColumn, task)
+        return {
+          tasksByColumn: nextTasksByColumn,
+          projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
+          selectedTask: s.selectedTask?.id === task.id ? task : s.selectedTask,
+        }
+      })
     }
 
     socket.on('task:updated', handleTaskUpsert)
@@ -223,6 +325,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
         if (!found) return s
         return {
           tasksByColumn: next,
+          projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, next),
           selectedTask: s.selectedTask?.id === targetId ? null : s.selectedTask,
         }
       })
@@ -231,45 +334,162 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   // ── Projects ──────────────────────────────────────────────────────────────
 
-  fetchProjects: async () => {
-    set({ projectsLoading: true, projectsError: null })
+  fetchProjects: async (opts) => {
+    const workspaceId = getCurrentWorkspaceId()
+    const workspaceKey = workspaceId ?? 'none'
+    ensureWorkspace(workspaceId)
+
+    const current = get()
+    if (
+      !opts?.force &&
+      current.cachedWorkspaceId === workspaceId &&
+      current.projectsLastFetchedAt !== null &&
+      Date.now() - current.projectsLastFetchedAt < PROJECTS_STALE_MS
+    ) {
+      return
+    }
+
+    if (projectsInFlightKey === workspaceKey) return
+
+    const mySeq = ++projectsReqSeq
+    projectsInFlightKey = workspaceKey
+
+    const shouldShowLoading =
+      current.projects.length === 0 || current.cachedWorkspaceId !== workspaceId
+    if (shouldShowLoading) {
+      set({ projectsLoading: true, projectsError: null })
+    } else {
+      set({ projectsError: null })
+    }
+
     try {
       const projects = await projectsApi.list()
-      set({ projects, projectsLoading: false })
+      if (mySeq !== projectsReqSeq || get().cachedWorkspaceId !== workspaceId) return
+      set({
+        projects,
+        cachedWorkspaceId: workspaceId,
+        projectsLastFetchedAt: Date.now(),
+        projectsLoading: false,
+      })
     } catch (e: any) {
-      set({ projectsLoading: false, projectsError: e?.response?.data?.error ?? 'Failed to load projects' })
+      if (mySeq !== projectsReqSeq || get().cachedWorkspaceId !== workspaceId) return
+      set({
+        projectsLoading: false,
+        projectsError: e?.response?.data?.error ?? 'Failed to load projects',
+      })
+    } finally {
+      if (mySeq === projectsReqSeq && projectsInFlightKey === workspaceKey) {
+        projectsInFlightKey = null
+      }
     }
   },
 
-  setActiveProject: async (projectId: string) => {
-    set({ activeProjectId: projectId, columnsLoading: true, tasksByColumn: {} })
-    try {
-      const project = await projectsApi.getOne(projectId)
-      const board   = project.boards?.[0] ?? null
-      if (board) {
-        const columns = await boardsApi.listColumns(board.id)
-        const tasks   = await tasksApi.list({ projectId })
-        set({
-          activeBoard:    board,
-          columns:        columns.sort((a, b) => a.position - b.position),
-          tasksByColumn:  groupByColumn(tasks),
-          columnsLoading: false,
-          tasksLoading:   false,
-        })
-      } else {
-        set({ activeBoard: null, columns: [], columnsLoading: false })
+  setActiveProject: async (projectId: string, opts) => {
+    const workspaceId = getCurrentWorkspaceId()
+    const workspaceKey = workspaceId ?? 'none'
+    ensureWorkspace(workspaceId)
+
+    const cached = get().projectCache[projectId]
+    if (cached) {
+      set({
+        activeProjectId: projectId,
+        activeBoard: cached.board,
+        columns: cached.columns,
+        tasksByColumn: cached.tasksByColumn,
+        columnsLoading: false,
+        tasksLoading: false,
+      })
+
+      if (!opts?.force && Date.now() - cached.fetchedAt < PROJECT_DATA_STALE_MS) {
+        return
       }
+    } else {
+      set({
+        activeProjectId: projectId,
+        columnsLoading: true,
+        tasksLoading: true,
+        tasksByColumn: {},
+      })
+    }
+
+    const inFlightKey = `${workspaceKey}:${projectId}`
+    if (projectDataInFlightKey === inFlightKey) return
+
+    const mySeq = ++taskReqSeq
+    projectDataInFlightKey = inFlightKey
+
+    try {
+      // Run project details (includes boards[].columns) and tasks in parallel
+      const [project, tasks] = await Promise.all([
+        projectsApi.getOne(projectId),
+        tasksApi.list({ projectId }),
+      ])
+
+      if (mySeq !== taskReqSeq || get().cachedWorkspaceId !== workspaceId) return
+
+      const board = project.boards?.[0] ?? null
+      const embeddedColumns = (board as (Board & { columns?: Column[] }) | null)?.columns
+      const columns = board
+        ? Array.isArray(embeddedColumns)
+          ? [...embeddedColumns].sort((a, b) => a.position - b.position)
+          : (await boardsApi.listColumns(board.id)).sort((a, b) => a.position - b.position)
+        : []
+
+      if (mySeq !== taskReqSeq || get().cachedWorkspaceId !== workspaceId) return
+
+      const tasksByColumn = groupByColumn(tasks)
+      const entry: ProjectCacheEntry = {
+        board,
+        columns,
+        tasksByColumn,
+        fetchedAt: Date.now(),
+      }
+
+      set((s) => {
+        const nextCache = { ...s.projectCache, [projectId]: entry }
+        if (s.activeProjectId !== projectId) {
+          return { projectCache: nextCache }
+        }
+        return {
+          projectCache: nextCache,
+          activeBoard: board,
+          columns,
+          tasksByColumn,
+          columnsLoading: false,
+          tasksLoading: false,
+        }
+      })
     } catch {
-      set({ columnsLoading: false })
+      if (mySeq !== taskReqSeq || get().cachedWorkspaceId !== workspaceId) return
+      if (get().activeProjectId === projectId) {
+        set({ columnsLoading: false, tasksLoading: false })
+      }
+    } finally {
+      if (mySeq === taskReqSeq && projectDataInFlightKey === inFlightKey) {
+        projectDataInFlightKey = null
+      }
     }
   },
 
   fetchTasks: async (projectId, filters) => {
+    const workspaceId = get().cachedWorkspaceId
+    const hasFilters = Boolean(
+      filters && Object.values(filters).some((v) => v !== undefined && v !== '')
+    )
     set({ tasksLoading: true, tasksError: null })
     try {
       const tasks = await tasksApi.list({ projectId, ...filters })
-      set({ tasksByColumn: groupByColumn(tasks), tasksLoading: false })
+      if (get().cachedWorkspaceId !== workspaceId) return
+      const grouped = groupByColumn(tasks)
+      set((s) => ({
+        tasksByColumn: s.activeProjectId === projectId ? grouped : s.tasksByColumn,
+        projectCache: !hasFilters
+          ? mirrorProjectCache(s.projectCache, projectId, grouped)
+          : s.projectCache,
+        tasksLoading: false,
+      }))
     } catch (e: any) {
+      if (get().cachedWorkspaceId !== workspaceId) return
       set({ tasksLoading: false, tasksError: e?.response?.data?.error ?? 'Failed to load tasks' })
     }
   },
@@ -282,11 +502,13 @@ export const useTaskStore = create<TaskState>((set, get) => ({
         const col = task.columnId
         const existing = (s.tasksByColumn[col] ?? []).find((t) => t.id === taskId)
         if (existing) {
+          const nextTasksByColumn = {
+            ...s.tasksByColumn,
+            [col]: (s.tasksByColumn[col] ?? []).map((t) => (t.id === taskId ? task : t)),
+          }
           return {
-            tasksByColumn: {
-              ...s.tasksByColumn,
-              [col]: (s.tasksByColumn[col] ?? []).map((t) => (t.id === taskId ? task : t)),
-            },
+            tasksByColumn: nextTasksByColumn,
+            projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
           }
         }
         return s
@@ -302,13 +524,27 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   createTask: async (data) => {
     const task = await tasksApi.create(data)
     set((s) => {
+      if (task.projectId !== s.activeProjectId) {
+        const cached = s.projectCache[task.projectId]
+        if (!cached) return s
+        const cachedCol = cached.tasksByColumn[task.columnId] ?? []
+        if (cachedCol.some((t) => t.id === task.id)) return s
+        return {
+          projectCache: mirrorProjectCache(s.projectCache, task.projectId, {
+            ...cached.tasksByColumn,
+            [task.columnId]: [...cachedCol, task].sort((a, b) => a.position - b.position),
+          }),
+        }
+      }
       const colList = s.tasksByColumn[task.columnId] ?? []
       if (colList.some((t) => t.id === task.id)) return s
+      const nextTasksByColumn = {
+        ...s.tasksByColumn,
+        [task.columnId]: [...colList, task].sort((a, b) => a.position - b.position),
+      }
       return {
-        tasksByColumn: {
-          ...s.tasksByColumn,
-          [task.columnId]: [...colList, task].sort((a, b) => a.position - b.position),
-        },
+        tasksByColumn: nextTasksByColumn,
+        projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
       }
     })
     return task
@@ -326,21 +562,20 @@ export const useTaskStore = create<TaskState>((set, get) => ({
         }
       }
       const newColId = updated.columnId
-      if (oldColId !== newColId) {
-        return {
-          tasksByColumn: {
-            ...s.tasksByColumn,
-            [oldColId]: (s.tasksByColumn[oldColId] ?? []).filter((t) => t.id !== taskId),
-            [newColId]: [...(s.tasksByColumn[newColId] ?? []), updated].sort((a, b) => a.position - b.position),
-          },
-          selectedTask: s.selectedTask?.id === taskId ? updated : s.selectedTask,
-        }
-      }
+      const nextTasksByColumn =
+        oldColId !== newColId
+          ? {
+              ...s.tasksByColumn,
+              [oldColId]: (s.tasksByColumn[oldColId] ?? []).filter((t) => t.id !== taskId),
+              [newColId]: [...(s.tasksByColumn[newColId] ?? []), updated].sort((a, b) => a.position - b.position),
+            }
+          : {
+              ...s.tasksByColumn,
+              [newColId]: (s.tasksByColumn[newColId] ?? []).map((t) => (t.id === taskId ? updated : t)),
+            }
       return {
-        tasksByColumn: {
-          ...s.tasksByColumn,
-          [newColId]: (s.tasksByColumn[newColId] ?? []).map((t) => (t.id === taskId ? updated : t)),
-        },
+        tasksByColumn: nextTasksByColumn,
+        projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
         selectedTask: s.selectedTask?.id === taskId ? updated : s.selectedTask,
       }
     })
@@ -348,6 +583,8 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   moveTask: async (taskId, fromColumnId, toColumnId, position) => {
+    const targetWorkspaceId = get().cachedWorkspaceId
+    const targetProjectId = get().activeProjectId
     const prevTasksByColumn = get().tasksByColumn
     const prevSelectedTask = get().selectedTask
 
@@ -369,49 +606,91 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       const toList   = toColumnId === fromColumnId ? fromList : [...(s.tasksByColumn[toColumnId] ?? [])]
       toList.push(updated)
       toList.sort((a, b) => a.position - b.position)
+      const nextTasksByColumn = {
+        ...s.tasksByColumn,
+        [fromColumnId]: fromList,
+        [toColumnId]:   toList,
+      }
       return {
-        tasksByColumn: {
-          ...s.tasksByColumn,
-          [fromColumnId]: fromList,
-          [toColumnId]:   toList,
-        },
+        tasksByColumn: nextTasksByColumn,
+        projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
         selectedTask: s.selectedTask?.id === taskId ? updated : s.selectedTask,
       }
     })
     // Persist and reconcile server task (columnId, position, status, assignee)
     try {
       const serverTask = await tasksApi.move(taskId, { columnId: toColumnId !== fromColumnId ? toColumnId : undefined, position })
-      set((s) => ({
-        tasksByColumn: {
+      set((s) => {
+        if (s.cachedWorkspaceId !== targetWorkspaceId) return s
+        if (s.activeProjectId !== targetProjectId) {
+          const cached = targetProjectId ? s.projectCache[targetProjectId] : undefined
+          if (!cached) return s
+          const reconciled = {
+            ...cached.tasksByColumn,
+            [serverTask.columnId]: (cached.tasksByColumn[serverTask.columnId] ?? []).map((t) =>
+              t.id === taskId ? serverTask : t
+            ),
+          }
+          return {
+            projectCache: mirrorProjectCache(s.projectCache, targetProjectId, reconciled),
+          }
+        }
+        const nextTasksByColumn = {
           ...s.tasksByColumn,
           [serverTask.columnId]: (s.tasksByColumn[serverTask.columnId] ?? []).map((t) =>
             t.id === taskId ? serverTask : t
           ),
-        },
-        selectedTask: s.selectedTask?.id === taskId ? serverTask : s.selectedTask,
-      }))
+        }
+        return {
+          tasksByColumn: nextTasksByColumn,
+          projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
+          selectedTask: s.selectedTask?.id === taskId ? serverTask : s.selectedTask,
+        }
+      })
     } catch (err) {
-      set({ tasksByColumn: prevTasksByColumn, selectedTask: prevSelectedTask })
+      set((s) => {
+        if (s.cachedWorkspaceId !== targetWorkspaceId) return s
+        return {
+          projectCache: mirrorProjectCache(s.projectCache, targetProjectId, prevTasksByColumn),
+          ...(s.activeProjectId === targetProjectId
+            ? { tasksByColumn: prevTasksByColumn, selectedTask: prevSelectedTask }
+            : {}),
+        }
+      })
       throw err
     }
   },
 
   deleteTask: async (taskId, columnId) => {
+    const targetWorkspaceId = get().cachedWorkspaceId
+    const targetProjectId = get().activeProjectId
     const prevTasksByColumn = get().tasksByColumn
     const prevSelectedTask = get().selectedTask
-    set((s) => ({
-      tasksByColumn: {
+    set((s) => {
+      const nextTasksByColumn = {
         ...s.tasksByColumn,
         [columnId]: (s.tasksByColumn[columnId] ?? []).filter((t) => t.id !== taskId),
-      },
-    }))
+      }
+      return {
+        tasksByColumn: nextTasksByColumn,
+        projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
+      }
+    })
     try {
       await tasksApi.delete(taskId)
       set((s) => ({
         selectedTask: s.selectedTask?.id === taskId ? null : s.selectedTask,
       }))
     } catch (err) {
-      set({ tasksByColumn: prevTasksByColumn, selectedTask: prevSelectedTask })
+      set((s) => {
+        if (s.cachedWorkspaceId !== targetWorkspaceId) return s
+        return {
+          projectCache: mirrorProjectCache(s.projectCache, targetProjectId, prevTasksByColumn),
+          ...(s.activeProjectId === targetProjectId
+            ? { tasksByColumn: prevTasksByColumn, selectedTask: prevSelectedTask }
+            : {}),
+        }
+      })
       throw err
     }
   },
@@ -420,7 +699,10 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   createProject: async (data) => {
     const project = await projectsApi.create(data)
-    set((s) => ({ projects: [project, ...s.projects] }))
+    set((s) => ({
+      projects: [project, ...s.projects],
+      projectsLastFetchedAt: null,
+    }))
     return project
   },
 
@@ -593,5 +875,6 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
     return newComment
   },
-}))
+  }
+})
 
