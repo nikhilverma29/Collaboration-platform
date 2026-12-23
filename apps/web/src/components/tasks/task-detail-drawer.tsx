@@ -1,11 +1,11 @@
 /**
- * TaskDetailDrawer — Rich two-pane task command center (ClickUp / Linear style).
+ * TaskDetailDrawer — Option B Linear-style open-canvas task drawer.
  *
- * LEFT PANE (65%)  : Prominent editable H1 title · Quick-select properties grid
- *                    (Status dropdown, Priority flag pill, Assignee member picker, Due Date) ·
- *                    Description editor · Subtasks checklist with progress bar.
- * RIGHT PANE (35%) : Activity & Comments stream (chronological comments & system logs) ·
- *                    Bottom comment input box with optimistic updates.
+ * MAIN PANE (left)       : Completion toggle + editable H1 title · Description ·
+ *                          Subtasks checklist · Flowing Activity & Comments timeline ·
+ *                          Honest chat-style composer.
+ * INSPECTOR RAIL (right) : Borderless Properties (Status, Priority, Assignee,
+ *                          Due date, Tags) · Reporter / Created / Updated metadata.
  *
  * URL Sync: ?taskId=<id> opens the drawer; closing clears the query param.
  * Keyboard: Esc dismisses popups or closes the drawer.
@@ -68,15 +68,45 @@ function getInitialComments(
 // ---------------------------------------------------------------------------
 
 function formatRelTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const m = Math.floor(diff / 60000)
-  if (m < 1) return 'just now'
+  const ts = new Date(dateStr).getTime()
+  if (isNaN(ts)) return ''
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
+  if (diffSec < 60) return 'just now'
+  const m = Math.floor(diffSec / 60)
   if (m < 60) return `${m}m ago`
   const h = Math.floor(m / 60)
   if (h < 24) return `${h}h ago`
   const d = Math.floor(h / 24)
   if (d < 7) return `${d}d ago`
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const w = Math.floor(d / 7)
+  if (w < 5) return `${w}w ago`
+  const mo = Math.floor(d / 30)
+  if (mo < 12) return `${mo}mo ago`
+  const y = Math.floor(d / 365)
+  return `${y}y ago`
+}
+
+function formatFullDateTime(dateStr: string): string {
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+function formatShortLocalDate(dateStr: string): string {
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +208,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
   const [commentInput, setCommentInput] = useState('')
   const [sendingComment, setSendingComment] = useState(false)
   const commentsBottomRef = useRef<HTMLDivElement>(null)
+  const shouldScrollCommentsRef = useRef(false)
 
   // ── Tags & Labels state ───────────────────────────────────────────────
   const [tags, setTags] = useState<string[]>(() => {
@@ -205,6 +236,8 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
   const taskCode = formatTaskCode(task, taskProject)
   const completedSubtasks = subtasks.filter((s) => s.done).length
   const subtaskProgress = subtasks.length > 0 ? Math.round((completedSubtasks / subtasks.length) * 100) : 0
+  const commentCount = comments.filter((c) => !c.isSystem).length
+  const isDone = status === 'DONE'
   const actorRole = tenant?.role
   const canDeleteTask =
     actorRole === 'OWNER' ||
@@ -266,6 +299,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     setDeleteDialog(null)
     setDeleteError(null)
     setDeletingTask(false)
+    shouldScrollCommentsRef.current = false
   }, [task.id, task.updatedAt, task.labels, getSubtasks, getComments])
 
   // ── Close popovers on outside click ──────────────────────────────────
@@ -320,9 +354,11 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [statusOpen, priorityOpen, assigneeOpen, dueDateOpen, tagsOpen, editingTitle, editingDesc, deleteDialog, deletingTask, onClose, task])
 
-  // ── Auto-scroll comments to bottom on new item ────────────────────────
+  // ── Scroll to newest comment only after user submits in this session ─
   useEffect(() => {
-    commentsBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (!shouldScrollCommentsRef.current) return
+    shouldScrollCommentsRef.current = false
+    commentsBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [comments.length])
 
   // ── Handlers ──────────────────────────────────────────────────────────
@@ -480,6 +516,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     const text = commentInput.trim()
     setCommentInput('')
     setSendingComment(true)
+    shouldScrollCommentsRef.current = true
     const newEntry = addComment(taskId, {
       authorId: currentUser?.id ?? '',
       authorName: currentUser?.displayName ?? 'You',
@@ -573,8 +610,10 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
               aria-label={canDeleteTask ? 'Delete task' : 'Delete task (not authorized)'}
               style={!canDeleteTask ? { opacity: 0.5 } : undefined}
             >
-              <Trash2 size={13} strokeWidth={1.75} />
+              <Trash2 size={14} strokeWidth={1.75} />
             </button>
+
+            <span className="tdd-header-divider" aria-hidden="true" />
 
             <button
               type="button"
@@ -588,47 +627,286 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
           </div>
         </header>
 
-        {/* ── TWO-PANE BODY (65% / 35%) ── */}
+        {/* ── OPTION B TWO-COLUMN BODY (Main canvas + Inspector rail) ── */}
         <div className="tdd-body">
           {/* ════════════════════════════════════════════════════════════════
-              LEFT PANE (65%): The Work Specification
+              MAIN PANE: Title · Description · Subtasks · Activity & Composer
              ════════════════════════════════════════════════════════════════ */}
-          <div className="tdd-left">
-            {/* Task Title (Prominent Editable H1) */}
-            <div className="tdd-title-container">
-              {editingTitle ? (
-                <textarea
-                  ref={titleInputRef}
-                  className="tdd-title-input"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onBlur={handleTitleSave}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      titleInputRef.current?.blur()
-                    }
-                    if (e.key === 'Escape') {
-                      setTitle(task.title)
-                      setEditingTitle(false)
-                    }
-                  }}
-                  rows={2}
-                  autoFocus
-                />
-              ) : (
-                <h1
-                  className="tdd-title-display"
-                  onClick={() => setEditingTitle(true)}
-                  title="Click to edit title inline"
+          <div className="tdd-main">
+            <div className="tdd-main-inner">
+              {/* Completion toggle + Editable H1 Title */}
+              <div className="tdd-title-row">
+                <button
+                  type="button"
+                  className={`tdd-title-check${isDone ? ' checked' : ''}`}
+                  onClick={() => handleStatusChange(isDone ? 'TODO' : 'DONE')}
+                  title={isDone ? 'Mark as incomplete' : 'Mark as complete'}
+                  aria-label={isDone ? 'Mark task as incomplete' : 'Mark task as complete'}
+                  aria-pressed={isDone}
                 >
-                  {title}
-                </h1>
-              )}
-            </div>
+                  {isDone && <Check size={11} strokeWidth={3} />}
+                </button>
 
-            {/* Properties Grid (Quick-Select Metadata) */}
-            <div className="tdd-props-card">
+                <div className="tdd-title-container">
+                  {editingTitle ? (
+                    <textarea
+                      ref={titleInputRef}
+                      className="tdd-title-input"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      onBlur={handleTitleSave}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          titleInputRef.current?.blur()
+                        }
+                        if (e.key === 'Escape') {
+                          setTitle(task.title)
+                          setEditingTitle(false)
+                        }
+                      }}
+                      rows={2}
+                      autoFocus
+                    />
+                  ) : (
+                    <h1
+                      className={`tdd-title-display${isDone ? ' completed' : ''}`}
+                      onClick={() => setEditingTitle(true)}
+                      title="Click to edit title inline"
+                    >
+                      {title}
+                    </h1>
+                  )}
+                </div>
+              </div>
+
+              {/* Description (open-canvas at rest) */}
+              <section className="tdd-section" aria-label="Description">
+                <div className="tdd-section-header">
+                  <span className="tdd-section-title">Description</span>
+                  {descSaving && <span className="tdd-section-badge">Saving…</span>}
+                </div>
+
+                {editingDesc ? (
+                  <div className="tdd-desc-editor-wrap">
+                    <textarea
+                      className="tdd-desc-textarea"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      onBlur={handleDescSave}
+                      placeholder="Add a description, specifications, or notes..."
+                      rows={6}
+                      autoFocus
+                    />
+                    <div className="tdd-desc-actions">
+                      <button
+                        type="button"
+                        className="tdd-desc-btn secondary"
+                        onClick={() => {
+                          setDescription(task.description ?? '')
+                          setEditingDesc(false)
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="tdd-desc-btn primary"
+                        onClick={handleDescSave}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`tdd-desc-preview${!description ? ' placeholder' : ''}`}
+                    onClick={() => setEditingDesc(true)}
+                    title="Click to edit description"
+                  >
+                    {description || 'Add a description, specifications, or notes...'}
+                  </div>
+                )}
+              </section>
+
+              {/* Subtasks (unboxed list) */}
+              <section className="tdd-section" aria-label="Subtasks">
+                <div className="tdd-section-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="tdd-section-title">Subtasks</span>
+                    {subtasks.length > 0 && (
+                      <span className="tdd-subtask-badge">
+                        {completedSubtasks}/{subtasks.length}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {subtasks.length > 0 && (
+                  <div className="tdd-progress-bar-track">
+                    <div
+                      className="tdd-progress-bar-fill"
+                      style={{
+                        width: `${subtaskProgress}%`,
+                        background: subtaskProgress === 100 ? 'var(--success)' : 'var(--accent-brand)',
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="tdd-subtasks-list">
+                  {subtasks.map((st) => (
+                    <div key={st.id} className="tdd-subtask-row">
+                      <button
+                        type="button"
+                        className={`tdd-subtask-checkbox${st.done ? ' checked' : ''}`}
+                        onClick={() => handleToggleSubtask(st.id)}
+                        aria-label={st.done ? 'Mark incomplete' : 'Mark complete'}
+                      >
+                        {st.done && <Check size={10} strokeWidth={3} />}
+                      </button>
+
+                      <span className={`tdd-subtask-label${st.done ? ' completed' : ''}`}>
+                        {st.title}
+                      </span>
+
+                      <button
+                        type="button"
+                        className="tdd-subtask-delete-btn"
+                        onClick={() => handleDeleteSubtask(st.id)}
+                        title="Delete subtask"
+                        aria-label="Delete subtask"
+                      >
+                        <Trash2 size={12} strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="tdd-subtask-add-row">
+                    <Plus size={13} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                    <input
+                      type="text"
+                      className="tdd-subtask-input"
+                      placeholder="Add subtask (press Enter)"
+                      value={newSubtaskTitle}
+                      onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleAddSubtask()
+                        }
+                      }}
+                    />
+                    {newSubtaskTitle.trim() && (
+                      <button
+                        type="button"
+                        className="tdd-subtask-add-btn"
+                        onClick={handleAddSubtask}
+                      >
+                        Add
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* Activity & Comments timeline (flows in main scroll) */}
+              <section className="tdd-section tdd-activity-section" aria-label="Activity">
+                <div className="tdd-section-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="tdd-section-title">Activity</span>
+                    {commentCount > 0 && (
+                      <span className="tdd-subtask-badge">{commentCount}</span>
+                    )}
+                  </div>
+                </div>
+
+                {comments.length > 0 && (
+                  <div className="tdd-timeline">
+                    {comments.map((entry) =>
+                      entry.isSystem ? (
+                        <div key={entry.id} className="tdd-timeline-item system">
+                          <div className="tdd-activity-marker" aria-hidden="true">
+                            <span className="tdd-activity-dot" />
+                          </div>
+                          <div className="tdd-activity-content">
+                            <span className="tdd-activity-author">{entry.authorName}</span>
+                            <span className="tdd-activity-text">{entry.content}</span>
+                            <span
+                              className="tdd-activity-time"
+                              title={formatFullDateTime(entry.createdAt)}
+                            >
+                              {formatRelTime(entry.createdAt)}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div key={entry.id} className="tdd-timeline-item comment">
+                          <div className="tdd-comment-avatar-col">
+                            <Avatar name={entry.authorName} size={26} />
+                          </div>
+                          <div className="tdd-comment-content">
+                            <div className="tdd-comment-meta">
+                              <span className="tdd-comment-author">{entry.authorName}</span>
+                              <span
+                                className="tdd-comment-time"
+                                title={formatFullDateTime(entry.createdAt)}
+                              >
+                                {formatRelTime(entry.createdAt)}
+                              </span>
+                            </div>
+                            <div className="tdd-comment-body">{entry.content}</div>
+                          </div>
+                        </div>
+                      )
+                    )}
+                    <div ref={commentsBottomRef} />
+                  </div>
+                )}
+
+                {/* Honest chat-style composer shell */}
+                <div className="tdd-composer-row">
+                  <Avatar name={currentUser?.displayName ?? 'You'} size={26} />
+                  <div className="tdd-comment-box">
+                    <textarea
+                      className="tdd-comment-textarea"
+                      placeholder="Write a comment..."
+                      value={commentInput}
+                      onChange={(e) => setCommentInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          handleSendComment()
+                        }
+                      }}
+                      rows={2}
+                    />
+                    <div className="tdd-comment-box-footer">
+                      <span className="tdd-comment-hint">Enter to send · Shift+Enter for newline</span>
+                      <button
+                        type="button"
+                        className="tdd-comment-send-btn"
+                        onClick={handleSendComment}
+                        disabled={!commentInput.trim() || sendingComment}
+                        title="Send comment"
+                      >
+                        <Send size={12} strokeWidth={2} />
+                        <span>Send</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          {/* ════════════════════════════════════════════════════════════════
+              RIGHT INSPECTOR RAIL: Details + Read-only Metadata
+             ════════════════════════════════════════════════════════════════ */}
+          <div className="tdd-inspector">
+            <h2 className="tdd-inspector-heading">Details</h2>
+
+            <div className="tdd-props-list">
               {/* Status */}
               <div className="tdd-prop-row">
                 <div className="tdd-prop-label">
@@ -668,7 +946,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                             className={`tdd-dropdown-item${status === s ? ' active' : ''}`}
                             onClick={() => handleStatusChange(s)}
                           >
-                            <Icon size={13} strokeWidth={2} style={{ color: cfg.color }} />
+                            <Icon size={13} strokeWidth={2} style={{ color: cfg.color, flexShrink: 0 }} />
                             <span>{cfg.label}</span>
                             {status === s && <Check size={12} strokeWidth={2.5} style={{ marginLeft: 'auto', color: cfg.color }} />}
                           </button>
@@ -743,7 +1021,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                 <div className="tdd-prop-control">
                   <button
                     type="button"
-                    className="tdd-pill-btn"
+                    className="tdd-pill-btn tdd-pill-btn--ghost"
                     onClick={() => {
                       setAssigneeOpen((v) => !v)
                       setStatusOpen(false)
@@ -751,39 +1029,38 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       setDueDateOpen(false)
                       setTagsOpen(false)
                     }}
-                    style={{ background: 'var(--surface-active)' }}
                   >
                     {assignee ? (
                       <>
                         <Avatar name={assignee.displayName} size={18} />
-                        <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                        <span className="tdd-pill-text" style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
                           {assignee.displayName}
                         </span>
                       </>
                     ) : (
                       <>
-                        <UserPlus size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)' }} />
-                        <span style={{ color: 'var(--text-tertiary)', fontStyle: 'italic' }}>Unassigned</span>
+                        <UserPlus size={12} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                        <span className="tdd-pill-text" style={{ color: 'var(--text-tertiary)' }}>Unassigned</span>
                       </>
                     )}
-                    <ChevronDown size={11} strokeWidth={2} style={{ opacity: 0.6 }} />
+                    <ChevronDown size={11} strokeWidth={2} style={{ opacity: 0.6, flexShrink: 0 }} />
                   </button>
 
                   {assigneeOpen && (
-                    <div className="tdd-dropdown" onClick={(e) => e.stopPropagation()} style={{ minWidth: '14rem' }}>
+                    <div className="tdd-dropdown" onClick={(e) => e.stopPropagation()} style={{ minWidth: '14.5rem' }}>
                       <div className="tdd-dropdown-header">Assign to member</div>
                       <button
                         type="button"
                         className={`tdd-dropdown-item${!assignee ? ' active' : ''}`}
                         onClick={() => handleAssigneeChange(null)}
                       >
-                        <UserPlus size={13} strokeWidth={1.75} style={{ color: 'var(--text-tertiary)' }} />
+                        <UserPlus size={13} strokeWidth={1.75} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
                         <span>Unassigned</span>
                         {!assignee && <Check size={12} strokeWidth={2.5} style={{ marginLeft: 'auto', color: 'var(--accent-brand)' }} />}
                       </button>
 
                       {membersLoading && (
-                        <div style={{ padding: '0.5rem 0.75rem', fontSize: '13.5px', color: 'var(--text-tertiary)' }}>
+                        <div style={{ padding: '0.5rem 0.75rem', fontSize: '13px', color: 'var(--text-secondary)' }}>
                           Loading members…
                         </div>
                       )}
@@ -797,14 +1074,14 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                         >
                           <Avatar name={m.displayName} size={20} />
                           <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', flex: 1, minWidth: 0 }}>
-                            <span style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: '13.5px', color: 'var(--text-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {m.displayName}
                             </span>
-                            <span style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {m.email}
                             </span>
                           </div>
-                          {assignee?.id === m.id && <Check size={12} strokeWidth={2.5} style={{ marginLeft: 'auto', color: 'var(--accent-brand)' }} />}
+                          {assignee?.id === m.id && <Check size={12} strokeWidth={2.5} style={{ marginLeft: 'auto', color: 'var(--accent-brand)', flexShrink: 0 }} />}
                         </button>
                       ))}
                     </div>
@@ -812,7 +1089,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                 </div>
               </div>
 
-              {/* Due Date */}
+              {/* Due date */}
               <div className="tdd-prop-row">
                 <div className="tdd-prop-label">
                   <Calendar size={12} strokeWidth={2} />
@@ -821,7 +1098,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                 <div className="tdd-prop-control">
                   <button
                     type="button"
-                    className="tdd-pill-btn"
+                    className={`tdd-pill-btn${dueDateDisplay?.urgent ? '' : ' tdd-pill-btn--ghost'}`}
                     title={dueDateDisplay?.tooltip || undefined}
                     onClick={() => {
                       setDueDateOpen((v) => !v)
@@ -832,12 +1109,12 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                     }}
                     style={{
                       color: dueDateDisplay?.urgent ? 'var(--error)' : dueDateDisplay ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                      background: dueDateDisplay?.urgent ? 'rgba(239,68,68,0.1)' : 'var(--surface-active)',
+                      background: dueDateDisplay?.urgent ? 'var(--error-subtle)' : undefined,
                     }}
                   >
-                    <Calendar size={12} strokeWidth={2} />
-                    <span>{dueDateDisplay?.label || 'Set due date'}</span>
-                    <ChevronDown size={11} strokeWidth={2} style={{ opacity: 0.6 }} />
+                    <Calendar size={12} strokeWidth={2} style={{ flexShrink: 0 }} />
+                    <span className="tdd-pill-text">{dueDateDisplay?.label || 'Set due date'}</span>
+                    <ChevronDown size={11} strokeWidth={2} style={{ opacity: 0.6, flexShrink: 0 }} />
                   </button>
 
                   {dueDateOpen && (
@@ -887,7 +1164,6 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       )
                     })}
 
-                    {/* Add Tag Button */}
                     <div className="tdd-add-tag-anchor">
                       <button
                         type="button"
@@ -909,7 +1185,6 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                         <div className="tdd-dropdown tags-picker" onClick={(e) => e.stopPropagation()}>
                           <div className="tdd-dropdown-header">Add or create tag</div>
 
-                          {/* Custom tag input */}
                           <div className="tdd-tag-input-wrap">
                             <input
                               ref={customTagInputRef}
@@ -927,7 +1202,6 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                             />
                           </div>
 
-                          {/* Quick suggestions */}
                           <div className="tdd-dropdown-header" style={{ marginTop: '0.25rem' }}>Quick suggestions</div>
                           <div className="tdd-tag-suggestions">
                             {['Frontend', 'Backend', 'API', 'Bug', 'Design', 'P0', 'Documentation', 'Refactor'].map((suggested) => {
@@ -962,206 +1236,26 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
               </div>
             </div>
 
-            {/* Task Description */}
-            <section className="tdd-section" aria-label="Task Description">
-              <div className="tdd-section-header">
-                <span className="tdd-section-title">Description</span>
-                {descSaving && <span className="tdd-section-badge">Saving…</span>}
+            {/* Read-only metadata block */}
+            <div className="tdd-meta-block">
+              <div className="tdd-meta-row">
+                <span className="tdd-meta-label">Reporter</span>
+                <span className="tdd-meta-value">
+                  <Avatar name={task.reporter?.displayName ?? 'Unknown'} size={18} />
+                  <span className="tdd-meta-text">{task.reporter?.displayName ?? 'Unknown'}</span>
+                </span>
               </div>
-
-              {editingDesc ? (
-                <div className="tdd-desc-editor-wrap">
-                  <textarea
-                    className="tdd-desc-textarea"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    onBlur={handleDescSave}
-                    placeholder="Add a detailed description, specifications, or notes..."
-                    rows={6}
-                    autoFocus
-                  />
-                  <div className="tdd-desc-actions">
-                    <button
-                      type="button"
-                      className="tdd-desc-btn secondary"
-                      onClick={() => {
-                        setDescription(task.description ?? '')
-                        setEditingDesc(false)
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="tdd-desc-btn primary"
-                      onClick={handleDescSave}
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className={`tdd-desc-preview${!description ? ' placeholder' : ''}`}
-                  onClick={() => setEditingDesc(true)}
-                  title="Click to edit description"
-                >
-                  {description || 'Add a detailed description, specifications, or notes...'}
-                </div>
-              )}
-            </section>
-
-            {/* Subtasks Checklist */}
-            <section className="tdd-section" aria-label="Subtasks Checklist">
-              <div className="tdd-section-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span className="tdd-section-title">Subtasks</span>
-                  {subtasks.length > 0 && (
-                    <span className="tdd-subtask-badge">
-                      {completedSubtasks} of {subtasks.length} completed
-                    </span>
-                  )}
-                </div>
+              <div className="tdd-meta-row">
+                <span className="tdd-meta-label">Created</span>
+                <span className="tdd-meta-value tdd-meta-text" title={formatFullDateTime(task.createdAt)}>
+                  {formatShortLocalDate(task.createdAt)}
+                </span>
               </div>
-
-              {/* Progress bar */}
-              {subtasks.length > 0 && (
-                <div className="tdd-progress-bar-track">
-                  <div
-                    className="tdd-progress-bar-fill"
-                    style={{
-                      width: `${subtaskProgress}%`,
-                      background: subtaskProgress === 100 ? 'var(--success)' : 'var(--accent-brand)',
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* Checklist items */}
-              <div className="tdd-subtasks-list">
-                {subtasks.map((st) => (
-                  <div key={st.id} className="tdd-subtask-row">
-                    <button
-                      type="button"
-                      className={`tdd-subtask-checkbox${st.done ? ' checked' : ''}`}
-                      onClick={() => handleToggleSubtask(st.id)}
-                      aria-label={st.done ? 'Mark incomplete' : 'Mark complete'}
-                    >
-                      {st.done && <Check size={10} strokeWidth={3} />}
-                    </button>
-
-                    <span className={`tdd-subtask-label${st.done ? ' completed' : ''}`}>
-                      {st.title}
-                    </span>
-
-                    <button
-                      type="button"
-                      className="tdd-subtask-delete-btn"
-                      onClick={() => handleDeleteSubtask(st.id)}
-                      title="Delete subtask"
-                      aria-label="Delete subtask"
-                    >
-                      <Trash2 size={11} strokeWidth={1.75} />
-                    </button>
-                  </div>
-                ))}
-
-                {/* Inline add subtask input */}
-                <div className="tdd-subtask-add-row">
-                  <Plus size={13} strokeWidth={2} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-                  <input
-                    type="text"
-                    className="tdd-subtask-input"
-                    placeholder="Add subtask (press Enter)"
-                    value={newSubtaskTitle}
-                    onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        handleAddSubtask()
-                      }
-                    }}
-                  />
-                  {newSubtaskTitle.trim() && (
-                    <button
-                      type="button"
-                      className="tdd-subtask-add-btn"
-                      onClick={handleAddSubtask}
-                    >
-                      Add
-                    </button>
-                  )}
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* ════════════════════════════════════════════════════════════════
-              RIGHT PANE (35%): Activity & Discussion
-             ════════════════════════════════════════════════════════════════ */}
-          <div className="tdd-right">
-            {/* Section Header */}
-            <div className="tdd-right-header">
-              <span className="tdd-section-title">Activity & Comments</span>
-            </div>
-
-            {/* Comment Thread & Activity Log */}
-            <div className="tdd-comments-stream">
-              {comments.map((entry) =>
-                entry.isSystem ? (
-                  <div key={entry.id} className="tdd-activity-row">
-                    <div className="tdd-activity-dot" />
-                    <div className="tdd-activity-content">
-                      <span className="tdd-activity-author">{entry.authorName}</span>
-                      <span className="tdd-activity-text">{entry.content}</span>
-                      <span className="tdd-activity-time">{formatRelTime(entry.createdAt)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div key={entry.id} className="tdd-comment-row">
-                    <Avatar name={entry.authorName} size={28} />
-                    <div className="tdd-comment-card">
-                      <div className="tdd-comment-meta">
-                        <span className="tdd-comment-author">{entry.authorName}</span>
-                        <span className="tdd-comment-time">{formatRelTime(entry.createdAt)}</span>
-                      </div>
-                      <div className="tdd-comment-body">{entry.content}</div>
-                    </div>
-                  </div>
-                )
-              )}
-              <div ref={commentsBottomRef} />
-            </div>
-
-            {/* Comment Input Box (Bottom) */}
-            <div className="tdd-comment-input-area">
-              <div className="tdd-comment-box">
-                <textarea
-                  className="tdd-comment-textarea"
-                  placeholder="Write a comment or update..."
-                  value={commentInput}
-                  onChange={(e) => setCommentInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      handleSendComment()
-                    }
-                  }}
-                  rows={2}
-                />
-                <div className="tdd-comment-box-footer">
-                  <span className="tdd-comment-hint">Press ↵ Enter to send</span>
-                  <button
-                    type="button"
-                    className="tdd-comment-send-btn"
-                    onClick={handleSendComment}
-                    disabled={!commentInput.trim() || sendingComment}
-                    title="Send comment"
-                  >
-                    <Send size={12} strokeWidth={2} />
-                    <span>Send</span>
-                  </button>
-                </div>
+              <div className="tdd-meta-row">
+                <span className="tdd-meta-label">Updated</span>
+                <span className="tdd-meta-value tdd-meta-text" title={formatFullDateTime(task.updatedAt)}>
+                  {formatRelTime(task.updatedAt)}
+                </span>
               </div>
             </div>
           </div>
@@ -1195,7 +1289,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
           >
             <div className="modal-header">
               <span id="tdd-delete-modal-title" className="modal-title">
-                {deleteDialog === 'unauthorized' ? 'Not Authorized' : 'Delete Task'}
+                {deleteDialog === 'unauthorized' ? 'Not authorized' : 'Delete task'}
               </span>
               <button
                 type="button"
@@ -1290,7 +1384,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                     style={{ background: 'var(--error)', color: '#fff' }}
                   >
                     <Trash2 size={13} strokeWidth={2} />
-                    {deletingTask ? 'Deleting…' : 'Delete Task'}
+                    {deletingTask ? 'Deleting…' : 'Delete task'}
                   </button>
                 </>
               )}
