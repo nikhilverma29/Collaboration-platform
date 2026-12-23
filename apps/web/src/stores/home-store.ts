@@ -133,6 +133,7 @@ interface HomeState {
     opts?: { force?: boolean }
   ) => Promise<void>
   setMyTasks: (updater: (prev: HomeTask[]) => HomeTask[]) => void
+  markHomeStale: () => void
   clearHomeCache: () => void
 }
 
@@ -216,6 +217,8 @@ export const useHomeStore = create<HomeState>((set, get) => ({
 
   setMyTasks: (updater) =>
     set((state) => ({ myTasks: updater(state.myTasks) })),
+
+  markHomeStale: () => set({ lastFetchedAt: null }),
 
   clearHomeCache: () => {
     requestSeq += 1

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { projectsApi, tasksApi, boardsApi, subtasksApi, commentsApi } from '@/lib/tasks-api'
 import { getSocket, connectSocket } from '@/lib/socket'
 import { useAuthStore } from '@/stores/auth-store'
+import { useHomeStore } from './home-store'
 import type { Project, Task, Board, Column, TaskStatus, CreateTaskInput, UpdateTaskInput } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -547,6 +548,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         projectCache: mirrorProjectCache(s.projectCache, s.activeProjectId, nextTasksByColumn),
       }
     })
+    useHomeStore.getState().markHomeStale()
     return task
   },
 
@@ -579,6 +581,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         selectedTask: s.selectedTask?.id === taskId ? updated : s.selectedTask,
       }
     })
+    useHomeStore.getState().markHomeStale()
     return updated
   },
 
@@ -647,6 +650,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
           selectedTask: s.selectedTask?.id === taskId ? serverTask : s.selectedTask,
         }
       })
+      useHomeStore.getState().markHomeStale()
     } catch (err) {
       set((s) => {
         if (s.cachedWorkspaceId !== targetWorkspaceId) return s
@@ -681,6 +685,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
       set((s) => ({
         selectedTask: s.selectedTask?.id === taskId ? null : s.selectedTask,
       }))
+      useHomeStore.getState().markHomeStale()
     } catch (err) {
       set((s) => {
         if (s.cachedWorkspaceId !== targetWorkspaceId) return s

@@ -369,15 +369,15 @@ export default function LoginPage() {
                     <div className="auth-preview-avatars">
                       <span
                         className="auth-preview-avatar"
-                        style={{ background: getAvatarColor('Nikhil') }}
+                        style={{ background: getAvatarColor('Daniel') }}
                       >
-                        {getInitials('Nikhil')}
+                        {getInitials('Daniel')}
                       </span>
                       <span
                         className="auth-preview-avatar"
-                        style={{ background: getAvatarColor('User') }}
+                        style={{ background: getAvatarColor('Maya') }}
                       >
-                        {getInitials('User')}
+                        {getInitials('Maya')}
                       </span>
                     </div>
                   </div>
@@ -415,17 +415,17 @@ export default function LoginPage() {
               <div className="auth-preview-msg">
                 <span
                   className="auth-preview-msg-avatar"
-                  style={{ background: getAvatarColor('Beta') }}
+                  style={{ background: getAvatarColor('Hannah') }}
                 >
-                  {getInitials('Beta')}
+                  {getInitials('Hannah')}
                 </span>
                 <div className="auth-preview-msg-body">
                   <div className="auth-preview-msg-meta">
-                    <span className="auth-preview-sender">Beta</span>
+                    <span className="auth-preview-sender">Hannah</span>
                     <span className="auth-preview-time">Today</span>
                   </div>
                   <div className="auth-preview-msg-text">
-                    <span className="auth-preview-mention">@Nikhil</span> ready to review{' '}
+                    <span className="auth-preview-mention">@Daniel</span> ready to review{' '}
                     <span className="auth-preview-ref">CPR-1</span> before handoff.
                   </div>
                   <span className="auth-preview-reply-pill">1 reply · Today</span>

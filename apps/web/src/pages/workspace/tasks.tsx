@@ -672,7 +672,7 @@ export function TasksPage() {
         if (viewScope === 'my-tasks') {
           if (currentUser?.id && task.assigneeId !== currentUser.id) return false
         } else if (viewScope === 'assigned-by-me') {
-          if (currentUser?.id && (task.reporterId !== currentUser.id || task.assigneeId === currentUser.id)) return false
+          if (currentUser?.id && (task.reporterId !== currentUser.id || !task.assigneeId || task.assigneeId === currentUser.id)) return false
         } else if (viewScope === 'due-this-week') {
           if (!task.dueDate) return false
           const due = new Date(task.dueDate)

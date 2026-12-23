@@ -4176,7 +4176,10 @@ html.dark .topbar {
 .settings-page-header {
   margin-bottom: 1.75rem;
   padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.13);
+}
+.dark .settings-page-header {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 
 .settings-section-title {
@@ -4199,9 +4202,13 @@ html.dark .topbar {
 .settings-section {
   padding-bottom: 1.75rem;
   margin-bottom: 1.75rem;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.13);
 }
-.settings-section:last-child {
+.dark .settings-section {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+.settings-section:last-child,
+.dark .settings-section:last-child {
   padding-bottom: 0;
   margin-bottom: 0;
   border-bottom: none;
@@ -5695,16 +5702,16 @@ html.dark .topbar {
 }
 
 .chat-link {
-  color: #995100;
+  color: #1d4ed8;
   text-decoration: underline;
   text-underline-offset: 2px;
-  text-decoration-color: rgba(153, 81, 0, 0.30);
+  text-decoration-color: rgba(29, 78, 216, 0.35);
   word-break: break-word;
   overflow-wrap: anywhere;
 }
 .dark .chat-link {
-  color: #e2a94b;
-  text-decoration-color: rgba(226, 169, 75, 0.35);
+  color: #60a5fa;
+  text-decoration-color: rgba(96, 165, 250, 0.40);
 }
 .chat-link:hover {
   text-decoration-color: currentColor;
