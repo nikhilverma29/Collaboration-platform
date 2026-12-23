@@ -680,7 +680,7 @@ img, svg, video { display: block; max-width: 100%; }
  * Dark mode sidebar inherits the shell color (transparent) as before.
  */
 :root:not(.dark) .app-sidebar {
-  background: var(--surface-canvas);
+  background: var(--surface-base);
 }
 
 /* Sidebar within the workspace card.
@@ -1509,6 +1509,16 @@ html.dark .topbar {
 }
 .dark .topbar-ask-ai-btn {
   background: var(--surface-elevated);
+}
+:root:not(.dark) .topbar-ask-ai-btn {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.11);
+  color: var(--text-secondary);
+}
+:root:not(.dark) .topbar-ask-ai-btn:hover {
+  background: rgba(0, 0, 0, 0.085);
+  border-color: rgba(0, 0, 0, 0.18);
+  color: var(--text-primary);
 }
 .topbar-ask-ai-btn:hover,
 .dark .topbar-ask-ai-btn:hover {
@@ -4886,7 +4896,7 @@ html.dark .topbar {
   overflow: hidden;
 }
 :root:not(.dark) .chat-main {
-  background: var(--surface-card);
+  background: var(--surface-base);
 }
 
 .chat-header {
@@ -6725,7 +6735,7 @@ html.dark .topbar {
   border-left-color: rgba(255, 255, 255, 0.08);
 }
 :root:not(.dark) .chat-thread-panel {
-  background: var(--surface-card);
+  background: var(--surface-base);
 }
 
 @container (max-width: 900px) {
@@ -7495,6 +7505,12 @@ html.dark .topbar {
 .home-jump-card:hover {
   background: var(--surface-hover);
   transform: translateY(-1px);
+}
+:root:not(.dark) .home-jump-card {
+  background: rgba(0, 0, 0, 0.05);
+}
+:root:not(.dark) .home-jump-card:hover {
+  background: rgba(0, 0, 0, 0.085);
 }
 
 .home-jump-card-title {
