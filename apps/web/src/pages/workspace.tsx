@@ -9,8 +9,7 @@ import { useHomeStore, type HomeTask } from '@/stores/home-store'
 import { useTaskStore } from '@/stores/task-store'
 import { useChatStore } from '@/stores/chat-store'
 import { projectsApi, tasksApi, boardsApi } from '@/lib/tasks-api'
-import { channelsApi, messagesApi } from '@/lib/chat-api'
-import type { Task, Project } from '@/types'
+import type { Task } from '@/types'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
 import {
   Check,
@@ -62,37 +61,8 @@ export function WorkspaceLayout() {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Helpers & Types for Daily Command Center
+// Helpers for Daily Command Center
 // ---------------------------------------------------------------------------
-
-interface AssignedTask {
-  id: string
-  title: string
-  assigneeName: string
-  status: Task['status']
-  dueDate: string | null
-  projectId: string
-}
-
-interface ProjectHealth {
-  id: string
-  name: string
-  total: number
-  done: number
-  overdue: number
-}
-
-interface InboxSnippet {
-  id: string
-  channelId: string
-  channelName: string
-  senderName: string
-  snippet: string
-  timeAgo: string
-  isMention: boolean
-  createdAt: string
-  unread?: boolean
-}
 
 function HomeAvatar({ name, size = 28 }: { name: string; size?: number }) {
   const safeName = name || 'User'
@@ -118,18 +88,6 @@ function HomeAvatar({ name, size = 28 }: { name: string; size?: number }) {
       {initials}
     </div>
   )
-}
-
-function formatRelativeTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 function formatTaskDue(dueDateStr: string | null): { label: string; tooltip?: string; urgency: 'overdue' | 'today' | 'upcoming' | 'none' } {
@@ -189,10 +147,15 @@ function getStatusBadge(status: Task['status']) {
 
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user)
+  const workspaceId = useAuthStore((s) => s.tenant?.workspaceId ?? null)
   const navigate = useNavigate()
 
   // Stores
   const myTasks = useHomeStore((s) => s.myTasks)
+  const projectStats = useHomeStore((s) => s.projectStats)
+  const assignedByMe = useHomeStore((s) => s.assignedByMe)
+  const inboxSnippets = useHomeStore((s) => s.inboxSnippets)
+  const setMyTasks = useHomeStore((s) => s.setMyTasks)
   const fetchHomeData = useHomeStore((s) => s.fetchHomeData)
 
   const projects = useTaskStore((s) => s.projects)
@@ -200,186 +163,28 @@ export function DashboardPage() {
   const setActiveProject = useTaskStore((s) => s.setActiveProject)
 
   const channels = useChatStore((s) => s.channels)
-  const fetchChannels = useChatStore((s) => s.fetchChannels)
   const unreadCounts = useChatStore((s) => s.unreadCounts)
   const setActiveChannel = useChatStore((s) => s.setActiveChannel)
 
-  // Local state for interactive tasks & widgets
-  const [localTasks, setLocalTasks] = useState<HomeTask[]>([])
-  const [assignedByMe, setAssignedByMe] = useState<AssignedTask[]>([])
-  const [projectStats, setProjectStats] = useState<ProjectHealth[]>([])
-  const [inboxSnippets, setInboxSnippets] = useState<InboxSnippet[]>([])
+  // Local UI state for inline task creation
   const [isAddingTask, setIsAddingTask] = useState(false)
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [isSubmittingTask, setIsSubmittingTask] = useState(false)
 
-  // Sync myTasks into localTasks for immediate interactive toggling
-  useEffect(() => {
-    setLocalTasks(myTasks)
-  }, [myTasks])
-
-  // Initial load
+  // Load Home slices via SWR-cached store (deduped & parallelized)
   useEffect(() => {
     if (user?.id) {
-      fetchHomeData(user.id)
+      void fetchHomeData(
+        user.id,
+        workspaceId,
+        useChatStore.getState().unreadCounts,
+        user.displayName
+      )
     }
-    fetchProjects()
-    fetchChannels()
-  }, [user?.id])
-
-  // Aggregate workspace projects, assigned tasks, and inbox messages
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadWorkspaceDetails() {
-      try {
-        const fetchedProjects: Project[] = await projectsApi.list().catch(() => [])
-
-        // 1. Projects & Assigned by Me
-        const taskPromises = fetchedProjects.map(async (p) => {
-          try {
-            const tasks = await tasksApi.list({ projectId: p.id })
-            return { project: p, tasks }
-          } catch {
-            return { project: p, tasks: [] }
-          }
-        })
-        const batches = await Promise.all(taskPromises)
-        if (!isMounted) return
-
-        const stats: ProjectHealth[] = []
-        const assigned: AssignedTask[] = []
-        const todayStart = new Date()
-        todayStart.setHours(0, 0, 0, 0)
-
-        for (const { project, tasks } of batches) {
-          const nonArchived = tasks.filter((t) => !t.isArchived)
-          const done = nonArchived.filter((t) => t.status === 'DONE').length
-          const overdue = nonArchived.filter(
-            (t) => t.status !== 'DONE' && t.dueDate && new Date(t.dueDate) < todayStart
-          ).length
-
-          stats.push({
-            id: project.id,
-            name: project.name,
-            total: nonArchived.length,
-            done,
-            overdue,
-          })
-
-          // Delegated tasks
-          for (const t of nonArchived) {
-            if (t.status !== 'DONE' && t.status !== 'CANCELLED') {
-              if (t.reporterId === user?.id && t.assigneeId && t.assigneeId !== user?.id) {
-                assigned.push({
-                  id: t.id,
-                  title: t.title,
-                  assigneeName: t.assignee?.displayName || 'Teammate',
-                  status: t.status,
-                  dueDate: t.dueDate ?? null,
-                  projectId: t.projectId,
-                })
-              }
-            }
-          }
-        }
-
-        // If no reporterId matched, check any tasks assigned to teammates as fallback
-        if (assigned.length === 0) {
-          for (const { tasks } of batches) {
-            for (const t of tasks.filter((x) => !x.isArchived)) {
-              if (t.status !== 'DONE' && t.assigneeId && t.assigneeId !== user?.id) {
-                assigned.push({
-                  id: t.id,
-                  title: t.title,
-                  assigneeName: t.assignee?.displayName || 'Teammate',
-                  status: t.status,
-                  dueDate: t.dueDate ?? null,
-                  projectId: t.projectId,
-                })
-                if (assigned.length >= 3) break
-              }
-            }
-            if (assigned.length >= 3) break
-          }
-        }
-
-        setProjectStats(stats)
-        setAssignedByMe(assigned.slice(0, 3))
-
-        // 2. Inbox messages from top channels
-        const fetchedChannels = await channelsApi.list().catch(() => [])
-        const topChannels = fetchedChannels.slice(0, 4)
-        const snippetList: InboxSnippet[] = []
-
-        for (const ch of topChannels) {
-          try {
-            const msgs = await messagesApi.list(ch.id, 4)
-            for (const m of msgs) {
-              if (m.authorId !== user?.id && m.content) {
-                const isMention =
-                  m.content.includes('@') ||
-                  (user?.displayName ? m.content.toLowerCase().includes(user.displayName.toLowerCase()) : false)
-                const unreadInChannel = (unreadCounts[ch.id] ?? 0) > 0
-                snippetList.push({
-                  id: m.id,
-                  channelId: ch.id,
-                  channelName: ch.name || 'general',
-                  senderName: m.author?.displayName || 'Teammate',
-                  snippet: m.content,
-                  timeAgo: formatRelativeTime(m.createdAt),
-                  isMention,
-                  unread: unreadInChannel || isMention,
-                  createdAt: m.createdAt,
-                })
-              }
-            }
-          } catch {}
-        }
-
-        // Demo fallback if no channel messages from teammates
-        if (snippetList.length === 0 && topChannels.length > 0) {
-          const firstCh = topChannels[0]
-          snippetList.push({
-            id: 'demo-1',
-            channelId: firstCh.id,
-            channelName: firstCh.name ?? 'general',
-            senderName: 'Priya Sharma',
-            snippet: 'Can you check the hero copy?',
-            timeAgo: '2m',
-            isMention: true,
-            unread: true,
-            createdAt: new Date().toISOString(),
-          })
-          if (topChannels.length > 1) {
-            const secondCh = topChannels[1]
-            snippetList.push({
-              id: 'demo-2',
-              channelId: secondCh.id,
-              channelName: secondCh.name ?? 'general',
-              senderName: 'Alex Rivera',
-              snippet: 'PR for auth middleware is ready for review.',
-              timeAgo: '1h',
-              isMention: false,
-              unread: false,
-              createdAt: new Date(Date.now() - 3600000).toISOString(),
-            })
-          }
-        }
-
-        snippetList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        if (isMounted) {
-          setInboxSnippets(snippetList.slice(0, 4))
-        }
-      } catch {}
+    if (useTaskStore.getState().projects.length === 0) {
+      void fetchProjects()
     }
-
-    loadWorkspaceDetails()
-
-    return () => {
-      isMounted = false
-    }
-  }, [user?.id])
+  }, [user?.id, workspaceId, user?.displayName, fetchHomeData, fetchProjects])
 
   // Calculations for Orientation line
   const timeOfDay = (() => {
@@ -403,14 +208,14 @@ export function DashboardPage() {
   const next7DaysEnd = new Date(todayStart.getTime() + 7 * 86400000)
 
   // 1. overdue: dueDate exists and is strictly before today's date (midnight)
-  const overdueTasks = localTasks.filter((t) => {
+  const overdueTasks = myTasks.filter((t) => {
     if (!t.dueDate) return false
     const d = new Date(t.dueDate)
     return !isNaN(d.getTime()) && d < todayStart
   })
 
   // 2. today: dueDate exists and falls on today's date
-  const todayTasks = localTasks.filter((t) => {
+  const todayTasks = myTasks.filter((t) => {
     if (!t.dueDate) return false
     const d = new Date(t.dueDate)
     return !isNaN(d.getTime()) && d >= todayStart && d <= todayEnd
@@ -418,19 +223,19 @@ export function DashboardPage() {
 
   // 3. thisWeek: dueDate exists and is within the next 7 days (but not today)
   // + noDueDate: no dueDate — show under This week as lowest priority
-  const thisWeekTasksWithDate = localTasks.filter((t) => {
+  const thisWeekTasksWithDate = myTasks.filter((t) => {
     if (!t.dueDate) return false
     const d = new Date(t.dueDate)
     return !isNaN(d.getTime()) && d > todayEnd && d <= next7DaysEnd
   })
 
-  const thisWeekTasksFurther = localTasks.filter((t) => {
+  const thisWeekTasksFurther = myTasks.filter((t) => {
     if (!t.dueDate) return false
     const d = new Date(t.dueDate)
     return !isNaN(d.getTime()) && d > next7DaysEnd
   })
 
-  const noDueDateTasks = localTasks.filter((t) => !t.dueDate)
+  const noDueDateTasks = myTasks.filter((t) => !t.dueDate)
 
   const thisWeekTasks = [
     ...thisWeekTasksWithDate.sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime()),
@@ -438,7 +243,7 @@ export function DashboardPage() {
     ...noDueDateTasks,
   ]
 
-  const openTasks = localTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED')
+  const openTasks = myTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED')
   const openCount = openTasks.length
   const overdueCount = overdueTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED').length
   const dueTodayCount = todayTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED').length
@@ -450,13 +255,13 @@ export function DashboardPage() {
     e.stopPropagation()
     const isDone = task.status === 'DONE'
     const nextStatus = isDone ? 'TODO' : 'DONE'
-    setLocalTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)))
+    setMyTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)))
 
     try {
       await tasksApi.update(task.id, { status: nextStatus })
     } catch {
       // Revert on failure
-      setLocalTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: task.status } : t)))
+      setMyTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: task.status } : t)))
     }
   }
 
@@ -518,7 +323,7 @@ export function DashboardPage() {
         columnId: created.columnId,
       }
 
-      setLocalTasks((prev) => [newTaskItem, ...prev])
+      setMyTasks((prev) => [newTaskItem, ...prev])
       setNewTaskTitle('')
       setIsAddingTask(false)
     } catch {
@@ -676,7 +481,7 @@ export function DashboardPage() {
             </div>
 
             {/* Task list body */}
-            {localTasks.length === 0 ? (
+            {myTasks.length === 0 ? (
               <div className="home-empty-state-box">
                 <Inbox size={22} style={{ color: 'var(--text-disabled)', marginBottom: '0.25rem' }} />
                 <span className="home-empty-state-title">No tasks yet.</span>
