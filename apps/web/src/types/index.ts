@@ -266,33 +266,7 @@ export function parseTags(labels: string | null | undefined): string[] {
   return labels.split(',').map((s) => s.trim()).filter(Boolean)
 }
 
-export function getTaskTags(task: { title: string; labels?: string | null }): string[] {
-  const parsed = parseTags(task.labels)
-  if (parsed.length > 0) return parsed
-
-  // Fallback inferred tags from task title for seed tasks
-  const t = task.title.toLowerCase()
-  const tags: string[] = []
-
-  if (/bug|error|broken|fail|crash|fix/.test(t)) {
-    tags.push('Bug')
-  }
-  if (/ui|design|layout|css|theme|drawer|modal|view/.test(t)) {
-    tags.push('Design')
-  }
-  if (/api|endpoint|backend|db|database|auth|server/.test(t)) {
-    tags.push('Backend')
-  }
-  if (/front|client|component|page|button|input|toolbar|board|list/.test(t)) {
-    tags.push('Frontend')
-  }
-  if (/doc|readme|guide|spec/.test(t)) {
-    tags.push('Documentation')
-  }
-  if (/p0|urgent|critical|security/.test(t)) {
-    tags.push('P0')
-  }
-
-  return tags.length > 0 ? tags : ['Frontend']
+export function getTaskTags(task: { labels?: string | null }): string[] {
+  return parseTags(task.labels)
 }
 

@@ -420,26 +420,6 @@ export const useHomeStore = create<HomeState>((set, get) => ({
           }
         }
 
-        // If no reporterId matched, check any tasks assigned to teammates as fallback
-        if (assigned.length === 0) {
-          for (const { tasks } of taskBatches) {
-            for (const t of tasks.filter((x) => !x.isArchived)) {
-              if (t.status !== 'DONE' && t.assigneeId && t.assigneeId !== userId) {
-                assigned.push({
-                  id: t.id,
-                  title: t.title,
-                  assigneeName: t.assignee?.displayName || 'Teammate',
-                  status: t.status,
-                  dueDate: t.dueDate ?? null,
-                  projectId: t.projectId,
-                })
-                if (assigned.length >= 3) break
-              }
-            }
-            if (assigned.length >= 3) break
-          }
-        }
-
         nextState.overviewStats = stats
         nextState.myTasks = myTasks
         nextState.projectStats = projectStats
@@ -480,36 +460,6 @@ export const useHomeStore = create<HomeState>((set, get) => ({
             }
           }
         })
-
-        // Demo fallback if no channel messages from teammates
-        if (snippetList.length === 0 && topChannels.length > 0) {
-          const firstCh = topChannels[0]
-          snippetList.push({
-            id: 'demo-1',
-            channelId: firstCh.id,
-            channelName: firstCh.name ?? 'general',
-            senderName: 'Priya Sharma',
-            snippet: 'Can you check the hero copy?',
-            timeAgo: '2m',
-            isMention: true,
-            unread: true,
-            createdAt: new Date().toISOString(),
-          })
-          if (topChannels.length > 1) {
-            const secondCh = topChannels[1]
-            snippetList.push({
-              id: 'demo-2',
-              channelId: secondCh.id,
-              channelName: secondCh.name ?? 'general',
-              senderName: 'Alex Rivera',
-              snippet: 'PR for auth middleware is ready for review.',
-              timeAgo: '1h',
-              isMention: false,
-              unread: false,
-              createdAt: new Date(Date.now() - 3600000).toISOString(),
-            })
-          }
-        }
 
         snippetList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         nextState.inboxSnippets = snippetList.slice(0, 4)

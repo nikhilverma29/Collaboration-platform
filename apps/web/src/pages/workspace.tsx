@@ -674,7 +674,7 @@ export function DashboardPage() {
                   const isUnread = item.unread !== false
                   const quotePreview = item.snippet
                     ? (item.snippet.length > 55 ? `"${item.snippet.slice(0, 55)}…"` : `"${item.snippet}"`)
-                    : '"Update API docs"'
+                    : ''
 
                   return (
                     <div
@@ -695,9 +695,11 @@ export function DashboardPage() {
                           ) : null}
                           <span className="home-inbox-channel-sub">in #{item.channelName}</span>
                         </div>
-                        <div className="home-inbox-item-line2" title={item.snippet}>
-                          {quotePreview}
-                        </div>
+                        {quotePreview && (
+                          <div className="home-inbox-item-line2" title={item.snippet}>
+                            {quotePreview}
+                          </div>
+                        )}
                       </div>
 
                       <div className="home-inbox-item-aside">
@@ -743,12 +745,12 @@ export function DashboardPage() {
 
                   return sortedProjects.map((p) => {
                     const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
-                    const inProgress = Math.max(0, p.total - p.done - p.overdue)
+                    const activeOpen = Math.max(0, p.total - p.done - p.overdue)
                     const overdueRatio = p.total > 0 ? p.overdue / p.total : 0
 
                     let statusText = 'On track'
                     let statusClass = 'on-track'
-                    let reasonText = `${inProgress} in progress`
+                    let reasonText = `${activeOpen} open ${activeOpen === 1 ? 'task' : 'tasks'}`
 
                     if (p.done === p.total && p.total > 0) {
                       statusText = 'Completed'
