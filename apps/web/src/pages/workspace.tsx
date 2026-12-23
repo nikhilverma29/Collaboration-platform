@@ -14,6 +14,7 @@ import { getAvatarColor, getInitials } from '@/lib/avatar'
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Folder,
   Hash,
   Plus,
@@ -141,6 +142,30 @@ function getStatusBadge(status: Task['status']) {
   }
 }
 
+const HOME_CARD_IDS = ['my-tasks', 'jump-back-in', 'inbox', 'project-health', 'assigned-by-me'] as const
+type HomeCardId = (typeof HOME_CARD_IDS)[number]
+
+function readCollapsedHomeCards(storageKey: string): Set<HomeCardId> {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    const valid = new Set<string>(HOME_CARD_IDS)
+    return new Set(parsed.filter((id): id is HomeCardId => typeof id === 'string' && valid.has(id)))
+  } catch {
+    return new Set()
+  }
+}
+
+function writeCollapsedHomeCards(storageKey: string, collapsed: Set<HomeCardId>) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(Array.from(collapsed)))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // ---------------------------------------------------------------------------
 // DashboardPage — Daily Command Center (60/40 Asymmetric Blueprint)
 // ---------------------------------------------------------------------------
@@ -166,10 +191,34 @@ export function DashboardPage() {
   const unreadCounts = useChatStore((s) => s.unreadCounts)
   const setActiveChannel = useChatStore((s) => s.setActiveChannel)
 
-  // Local UI state for inline task creation
+  // Local UI state for inline task creation & per-workspace card collapse
+  const collapsedStorageKey = `syncra_home_collapsed_${user?.id ?? 'anon'}_${workspaceId ?? 'none'}`
+  const [collapsedCards, setCollapsedCards] = useState<Set<HomeCardId>>(() =>
+    readCollapsedHomeCards(collapsedStorageKey)
+  )
   const [isAddingTask, setIsAddingTask] = useState(false)
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [isSubmittingTask, setIsSubmittingTask] = useState(false)
+
+  useEffect(() => {
+    setCollapsedCards(readCollapsedHomeCards(collapsedStorageKey))
+  }, [collapsedStorageKey])
+
+  const toggleCard = (id: HomeCardId) => {
+    const willCollapse = !collapsedCards.has(id)
+    const next = new Set(collapsedCards)
+    if (willCollapse) {
+      next.add(id)
+    } else {
+      next.delete(id)
+    }
+    setCollapsedCards(next)
+    writeCollapsedHomeCards(collapsedStorageKey, next)
+    if (id === 'my-tasks' && willCollapse && isAddingTask) {
+      setIsAddingTask(false)
+      setNewTaskTitle('')
+    }
+  }
 
   // Load Home slices via SWR-cached store (deduped & parallelized)
   useEffect(() => {
@@ -394,6 +443,12 @@ export function DashboardPage() {
   const jumpMaxChannels = Math.min(namedChannels.length, 4 - jumpMaxProjects)
   const quickChannels = namedChannels.slice(jumpMaxChannels, jumpMaxChannels + 3)
 
+  const myTasksCollapsed = collapsedCards.has('my-tasks')
+  const jumpCollapsed = collapsedCards.has('jump-back-in')
+  const inboxCollapsed = collapsedCards.has('inbox')
+  const healthCollapsed = collapsedCards.has('project-health')
+  const assignedCollapsed = collapsedCards.has('assigned-by-me')
+
   return (
     <div className="home-page animate-fade-in">
       {/* ── 1. Top Header & Orientation Line ─────────────────────────────── */}
@@ -465,12 +520,19 @@ export function DashboardPage() {
         {/* ── Left Column (60% Width) — Execution & Continuity ─────────────── */}
         <div className="home-col-left">
           {/* A. MY TASKS (Hero Card) */}
-          <div className="home-card home-card--hero">
+          <div className={`home-card home-card--hero${myTasksCollapsed ? ' is-collapsed' : ''}`}>
             <div className="home-card-header">
-              <div className="home-card-title">
+              <button
+                type="button"
+                className="home-card-toggle home-card-title"
+                aria-expanded={!myTasksCollapsed}
+                aria-controls="home-card-body-my-tasks"
+                onClick={() => toggleCard('my-tasks')}
+              >
                 <span>My tasks</span>
                 <span className="home-card-badge">{openCount}</span>
-              </div>
+                <ChevronDown size={15} strokeWidth={2} className="home-card-chevron" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 className="home-card-action"
@@ -480,180 +542,212 @@ export function DashboardPage() {
               </button>
             </div>
 
-            {/* Task list body */}
-            {myTasks.length === 0 ? (
-              <div className="home-empty-state-box">
-                <Inbox size={22} style={{ color: 'var(--text-disabled)', marginBottom: '0.25rem' }} />
-                <span className="home-empty-state-title">No tasks yet.</span>
-                <button
-                  type="button"
-                  className="home-empty-state-btn"
-                  onClick={() => navigate('/workspace/tasks')}
-                >
-                  <Plus size={12} strokeWidth={2.5} /> Create your first task
-                </button>
+            <div
+              id="home-card-body-my-tasks"
+              className="home-card-body"
+              aria-hidden={myTasksCollapsed}
+              inert={myTasksCollapsed || undefined}
+            >
+              <div className="home-card-body-inner">
+                {/* Task list body */}
+                {myTasks.length === 0 ? (
+                  <div className="home-empty-state-box">
+                    <Inbox size={22} style={{ color: 'var(--text-disabled)', marginBottom: '0.25rem' }} />
+                    <span className="home-empty-state-title">No tasks yet.</span>
+                    <button
+                      type="button"
+                      className="home-empty-state-btn"
+                      onClick={() => navigate('/workspace/tasks')}
+                    >
+                      <Plus size={12} strokeWidth={2.5} /> Create your first task
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    {/* Overdue Section */}
+                    {overdueTasks.length > 0 && (
+                      <div className="home-urgency-group">
+                        <div className="home-task-group-label overdue">
+                          Overdue · {overdueTasks.length}
+                        </div>
+                        {overdueTasks.map(renderTaskRow)}
+                      </div>
+                    )}
+
+                    {/* Today Section */}
+                    {todayTasks.length > 0 && (
+                      <div className="home-urgency-group">
+                        <div className="home-task-group-label today">
+                          Today · {todayTasks.length}
+                        </div>
+                        {todayTasks.map(renderTaskRow)}
+                      </div>
+                    )}
+
+                    {/* This week Section */}
+                    {thisWeekTasks.length > 0 && (
+                      <div className="home-urgency-group">
+                        <div className="home-task-group-label">
+                          This week · {thisWeekTasks.length}
+                        </div>
+                        {thisWeekTasks.map(renderTaskRow)}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Inline Add Task Footer */}
+                <div className="home-inline-add">
+                  {isAddingTask ? (
+                    <form onSubmit={handleCreateTask} className="home-inline-add-form">
+                      <input
+                        type="text"
+                        autoFocus
+                        placeholder="Task title..."
+                        value={newTaskTitle}
+                        onChange={(e) => setNewTaskTitle(e.target.value)}
+                        className="home-inline-add-input"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!newTaskTitle.trim() || isSubmittingTask}
+                        className="home-inline-add-submit"
+                      >
+                        Add
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingTask(false)
+                          setNewTaskTitle('')
+                        }}
+                        className="home-inline-add-cancel"
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className="home-inline-add-btn"
+                      onClick={() => setIsAddingTask(true)}
+                    >
+                      <Plus size={12} strokeWidth={2.5} />
+                      <span>Add task...</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            ) : (
-              <div>
-                {/* Overdue Section */}
-                {overdueTasks.length > 0 && (
-                  <div className="home-urgency-group">
-                    <div className="home-task-group-label overdue">
-                      Overdue · {overdueTasks.length}
-                    </div>
-                    {overdueTasks.map(renderTaskRow)}
-                  </div>
-                )}
-
-                {/* Today Section */}
-                {todayTasks.length > 0 && (
-                  <div className="home-urgency-group">
-                    <div className="home-task-group-label today">
-                      Today · {todayTasks.length}
-                    </div>
-                    {todayTasks.map(renderTaskRow)}
-                  </div>
-                )}
-
-                {/* This week Section */}
-                {thisWeekTasks.length > 0 && (
-                  <div className="home-urgency-group">
-                    <div className="home-task-group-label">
-                      This week · {thisWeekTasks.length}
-                    </div>
-                    {thisWeekTasks.map(renderTaskRow)}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Inline Add Task Footer */}
-            <div className="home-inline-add">
-              {isAddingTask ? (
-                <form onSubmit={handleCreateTask} className="home-inline-add-form">
-                  <input
-                    type="text"
-                    autoFocus
-                    placeholder="Task title..."
-                    value={newTaskTitle}
-                    onChange={(e) => setNewTaskTitle(e.target.value)}
-                    className="home-inline-add-input"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newTaskTitle.trim() || isSubmittingTask}
-                    className="home-inline-add-submit"
-                  >
-                    Add
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAddingTask(false)
-                      setNewTaskTitle('')
-                    }}
-                    className="home-inline-add-cancel"
-                  >
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  className="home-inline-add-btn"
-                  onClick={() => setIsAddingTask(true)}
-                >
-                  <Plus size={12} strokeWidth={2.5} />
-                  <span>Add task...</span>
-                </button>
-              )}
             </div>
           </div>
 
           {/* B. JUMP BACK IN */}
-          <div className="home-card">
+          <div className={`home-card${jumpCollapsed ? ' is-collapsed' : ''}`}>
             <div className="home-card-header">
-              <div className="home-card-title">
+              <button
+                type="button"
+                className="home-card-toggle home-card-title"
+                aria-expanded={!jumpCollapsed}
+                aria-controls="home-card-body-jump-back-in"
+                onClick={() => toggleCard('jump-back-in')}
+              >
                 <span>Jump back in</span>
-              </div>
+                <ChevronDown size={15} strokeWidth={2} className="home-card-chevron" aria-hidden="true" />
+              </button>
             </div>
 
-            <div className="home-jump-grid">
-              {projectStats.slice(0, jumpMaxProjects).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="home-jump-card"
-                  onClick={() => handleJumpProject(p.id)}
-                >
-                  <div className="home-jump-card-title">
-                    <Folder size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
-                    <span title={p.name}>{p.name}</span>
-                  </div>
-                  <div className="home-jump-card-meta">
-                    {(() => {
-                      const openCount = Math.max(0, p.total - p.done)
-                      return <span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span>
-                    })()}
-                  </div>
-                </button>
-              ))}
-              {namedChannels.slice(0, jumpMaxChannels).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="home-jump-card"
-                  onClick={() => handleJumpChannel(c.id)}
-                >
-                  <div className="home-jump-card-title">
-                    <Hash size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
-                    <span>{c.name || 'channel'}</span>
-                  </div>
-                  <div className="home-jump-card-meta">
-                    {(() => {
-                      const unread = unreadCounts[c.id] ?? 0
-                      if (unread > 0) return <span>{unread} unread</span>
-                      const count = c._count?.messages || 0
-                      return <span>{count} {count === 1 ? 'message' : 'messages'}</span>
-                    })()}
-                  </div>
-                </button>
-              ))}
-              {projectStats.length === 0 && namedChannels.length === 0 && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', padding: '0.5rem 0' }}>
-                  No active projects or channels yet.
+            <div
+              id="home-card-body-jump-back-in"
+              className="home-card-body"
+              aria-hidden={jumpCollapsed}
+              inert={jumpCollapsed || undefined}
+            >
+              <div className="home-card-body-inner">
+                <div className="home-jump-grid">
+                  {projectStats.slice(0, jumpMaxProjects).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="home-jump-card"
+                      onClick={() => handleJumpProject(p.id)}
+                    >
+                      <div className="home-jump-card-title">
+                        <Folder size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
+                        <span title={p.name}>{p.name}</span>
+                      </div>
+                      <div className="home-jump-card-meta">
+                        {(() => {
+                          const openCount = Math.max(0, p.total - p.done)
+                          return <span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span>
+                        })()}
+                      </div>
+                    </button>
+                  ))}
+                  {namedChannels.slice(0, jumpMaxChannels).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="home-jump-card"
+                      onClick={() => handleJumpChannel(c.id)}
+                    >
+                      <div className="home-jump-card-title">
+                        <Hash size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
+                        <span>{c.name || 'channel'}</span>
+                      </div>
+                      <div className="home-jump-card-meta">
+                        {(() => {
+                          const unread = unreadCounts[c.id] ?? 0
+                          if (unread > 0) return <span>{unread} unread</span>
+                          const count = c._count?.messages || 0
+                          return <span>{count} {count === 1 ? 'message' : 'messages'}</span>
+                        })()}
+                      </div>
+                    </button>
+                  ))}
+                  {projectStats.length === 0 && namedChannels.length === 0 && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', padding: '0.5rem 0' }}>
+                      No active projects or channels yet.
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {/* Jump footer pills */}
-            {quickChannels.length > 0 && (
-              <div className="home-jump-footer">
-                <span className="home-jump-footer-label">Quick channels:</span>
-                {quickChannels.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="home-jump-chip"
-                    onClick={() => handleJumpChannel(c.id)}
-                  >
-                    #{c.name}
-                  </button>
-                ))}
+                {/* Jump footer pills */}
+                {quickChannels.length > 0 && (
+                  <div className="home-jump-footer">
+                    <span className="home-jump-footer-label">Quick channels:</span>
+                    {quickChannels.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="home-jump-chip"
+                        onClick={() => handleJumpChannel(c.id)}
+                      >
+                        #{c.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
         </div>
 
         {/* ── Right Column (40% Width) — Collaboration & Context ─────────────── */}
         <div className="home-col-right">
           {/* A. INBOX (Unread & Mentions) */}
-          <div className="home-card">
+          <div className={`home-card${inboxCollapsed ? ' is-collapsed' : ''}`}>
             <div className="home-card-header">
-              <div className="home-card-title">
+              <button
+                type="button"
+                className="home-card-toggle home-card-title"
+                aria-expanded={!inboxCollapsed}
+                aria-controls="home-card-body-inbox"
+                onClick={() => toggleCard('inbox')}
+              >
                 <span>Inbox</span>
                 {totalUnread > 0 && <span className="home-card-badge">{totalUnread} unread</span>}
-              </div>
+                <ChevronDown size={15} strokeWidth={2} className="home-card-chevron" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 className="home-card-action"
@@ -663,155 +757,187 @@ export function DashboardPage() {
               </button>
             </div>
 
-            {inboxSnippets.length === 0 ? (
-              <div className="home-empty-state-box">
-                <CheckCircle2 size={20} style={{ color: 'var(--success)' }} />
-                <span className="home-empty-state-title">You're all caught up.</span>
-              </div>
-            ) : (
-              <div className="home-inbox-list">
-                {inboxSnippets.map((item) => {
-                  const isUnread = item.unread !== false
-                  const quotePreview = item.snippet
-                    ? (item.snippet.length > 55 ? `"${item.snippet.slice(0, 55)}…"` : `"${item.snippet}"`)
-                    : ''
+            <div
+              id="home-card-body-inbox"
+              className="home-card-body"
+              aria-hidden={inboxCollapsed}
+              inert={inboxCollapsed || undefined}
+            >
+              <div className="home-card-body-inner">
+                {inboxSnippets.length === 0 ? (
+                  <div className="home-empty-state-box">
+                    <CheckCircle2 size={20} style={{ color: 'var(--success)' }} />
+                    <span className="home-empty-state-title">You're all caught up.</span>
+                  </div>
+                ) : (
+                  <div className="home-inbox-list">
+                    {inboxSnippets.map((item) => {
+                      const isUnread = item.unread !== false
+                      const quotePreview = item.snippet
+                        ? (item.snippet.length > 55 ? `"${item.snippet.slice(0, 55)}…"` : `"${item.snippet}"`)
+                        : ''
 
-                  return (
-                    <div
-                      key={item.id}
-                      className={`home-inbox-item${isUnread ? ' unread' : ''}`}
-                      onClick={() => handleJumpChannel(item.channelId)}
-                    >
-                      <div className="home-inbox-avatar-wrap">
-                        <HomeAvatar name={item.senderName} />
-                        {isUnread && <span className="home-inbox-unread-dot" title="Unread notification" />}
-                      </div>
-
-                      <div className="home-inbox-item-body">
-                        <div className="home-inbox-item-line1">
-                          <span className="home-inbox-sender">{item.senderName}</span>
-                          {item.isMention ? (
-                            <span className="home-inbox-badge mention">@mention</span>
-                          ) : null}
-                          <span className="home-inbox-channel-sub">in #{item.channelName}</span>
-                        </div>
-                        {quotePreview && (
-                          <div className="home-inbox-item-line2" title={item.snippet}>
-                            {quotePreview}
+                      return (
+                        <div
+                          key={item.id}
+                          className={`home-inbox-item${isUnread ? ' unread' : ''}`}
+                          onClick={() => handleJumpChannel(item.channelId)}
+                        >
+                          <div className="home-inbox-avatar-wrap">
+                            <HomeAvatar name={item.senderName} />
+                            {isUnread && <span className="home-inbox-unread-dot" title="Unread notification" />}
                           </div>
-                        )}
-                      </div>
 
-                      <div className="home-inbox-item-aside">
-                        <span className="home-inbox-item-time">{item.timeAgo}</span>
-                        <span className="home-inbox-jump-hint">Open →</span>
-                      </div>
-                    </div>
-                  )
-                })}
+                          <div className="home-inbox-item-body">
+                            <div className="home-inbox-item-line1">
+                              <span className="home-inbox-sender">{item.senderName}</span>
+                              {item.isMention ? (
+                                <span className="home-inbox-badge mention">@mention</span>
+                              ) : null}
+                              <span className="home-inbox-channel-sub">in #{item.channelName}</span>
+                            </div>
+                            {quotePreview && (
+                              <div className="home-inbox-item-line2" title={item.snippet}>
+                                {quotePreview}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="home-inbox-item-aside">
+                            <span className="home-inbox-item-time">{item.timeAgo}</span>
+                            <span className="home-inbox-jump-hint">Open →</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
 
           {/* B. PROJECT HEALTH */}
-          <div className="home-card">
+          <div className={`home-card${healthCollapsed ? ' is-collapsed' : ''}`}>
             <div className="home-card-header">
-              <div className="home-card-title">
+              <button
+                type="button"
+                className="home-card-toggle home-card-title"
+                aria-expanded={!healthCollapsed}
+                aria-controls="home-card-body-project-health"
+                onClick={() => toggleCard('project-health')}
+              >
                 <span>Project health</span>
-              </div>
+                <ChevronDown size={15} strokeWidth={2} className="home-card-chevron" aria-hidden="true" />
+              </button>
             </div>
 
-            {projectStats.length === 0 ? (
-              <div className="home-empty-state-box" style={{ padding: '1.25rem 1rem' }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                  No active projects.
-                </span>
-              </div>
-            ) : (
-              <div className="home-health-list">
-                {(() => {
-                  const sortedProjects = [...projectStats].sort((a, b) => {
-                    const getSeverity = (p: typeof a) => {
-                      if (p.done === p.total && p.total > 0) return 0 // Completed last
-                      const ratio = p.total > 0 ? p.overdue / p.total : 0
-                      if (p.overdue >= 5 || ratio >= 0.4) return 3   // Off track
-                      if (p.overdue > 0) return 2                   // At risk
-                      return 1                                      // On track
-                    }
-                    const diff = getSeverity(b) - getSeverity(a)
-                    if (diff !== 0) return diff
-                    return b.overdue - a.overdue
-                  })
+            <div
+              id="home-card-body-project-health"
+              className="home-card-body"
+              aria-hidden={healthCollapsed}
+              inert={healthCollapsed || undefined}
+            >
+              <div className="home-card-body-inner">
+                {projectStats.length === 0 ? (
+                  <div className="home-empty-state-box" style={{ padding: '1.25rem 1rem' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                      No active projects.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="home-health-list">
+                    {(() => {
+                      const sortedProjects = [...projectStats].sort((a, b) => {
+                        const getSeverity = (p: typeof a) => {
+                          if (p.done === p.total && p.total > 0) return 0 // Completed last
+                          const ratio = p.total > 0 ? p.overdue / p.total : 0
+                          if (p.overdue >= 5 || ratio >= 0.4) return 3   // Off track
+                          if (p.overdue > 0) return 2                   // At risk
+                          return 1                                      // On track
+                        }
+                        const diff = getSeverity(b) - getSeverity(a)
+                        if (diff !== 0) return diff
+                        return b.overdue - a.overdue
+                      })
 
-                  return sortedProjects.map((p) => {
-                    const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
-                    const activeOpen = Math.max(0, p.total - p.done - p.overdue)
-                    const overdueRatio = p.total > 0 ? p.overdue / p.total : 0
+                      return sortedProjects.map((p) => {
+                        const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0
+                        const activeOpen = Math.max(0, p.total - p.done - p.overdue)
+                        const overdueRatio = p.total > 0 ? p.overdue / p.total : 0
 
-                    let statusText = 'On track'
-                    let statusClass = 'on-track'
-                    let reasonText = `${activeOpen} open ${activeOpen === 1 ? 'task' : 'tasks'}`
+                        let statusText = 'On track'
+                        let statusClass = 'on-track'
+                        let reasonText = `${activeOpen} open ${activeOpen === 1 ? 'task' : 'tasks'}`
 
-                    if (p.done === p.total && p.total > 0) {
-                      statusText = 'Completed'
-                      statusClass = 'completed'
-                      reasonText = 'All tasks done'
-                    } else if (p.overdue >= 5 || overdueRatio >= 0.4) {
-                      statusText = 'Off track'
-                      statusClass = 'off-track'
-                      reasonText = `${p.overdue} overdue task${p.overdue === 1 ? '' : 's'}`
-                    } else if (p.overdue > 0) {
-                      statusText = 'At risk'
-                      statusClass = 'at-risk'
-                      reasonText = `${p.overdue} overdue task${p.overdue === 1 ? '' : 's'}`
-                    }
+                        if (p.done === p.total && p.total > 0) {
+                          statusText = 'Completed'
+                          statusClass = 'completed'
+                          reasonText = 'All tasks done'
+                        } else if (p.overdue >= 5 || overdueRatio >= 0.4) {
+                          statusText = 'Off track'
+                          statusClass = 'off-track'
+                          reasonText = `${p.overdue} overdue task${p.overdue === 1 ? '' : 's'}`
+                        } else if (p.overdue > 0) {
+                          statusText = 'At risk'
+                          statusClass = 'at-risk'
+                          reasonText = `${p.overdue} overdue task${p.overdue === 1 ? '' : 's'}`
+                        }
 
-                    return (
-                      <div
-                        key={p.id}
-                        className="home-health-item"
-                        onClick={() => handleJumpProject(p.id)}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        {/* Line 1: Full-width Project Name + Status Badge */}
-                        <div className="home-health-row-top">
-                          <span className="home-health-name" title={p.name}>
-                            {p.name}
-                          </span>
-                          <span className={`home-health-status ${statusClass}`}>
-                            {statusText}
-                          </span>
-                        </div>
-
-                        {/* Line 2: Reason + Ratio */}
-                        <div className="home-health-row-meta">
-                          <span className="home-health-reason">{reasonText}</span>
-                          <span className="home-health-ratio">
-                            {p.done}/{p.total} done
-                          </span>
-                        </div>
-
-                        {/* Line 3: Progress track */}
-                        <div className="home-health-track">
+                        return (
                           <div
-                            className={`home-health-fill ${statusClass}`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })
-                })()}
+                            key={p.id}
+                            className="home-health-item"
+                            onClick={() => handleJumpProject(p.id)}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            {/* Line 1: Full-width Project Name + Status Badge */}
+                            <div className="home-health-row-top">
+                              <span className="home-health-name" title={p.name}>
+                                {p.name}
+                              </span>
+                              <span className={`home-health-status ${statusClass}`}>
+                                {statusText}
+                              </span>
+                            </div>
+
+                            {/* Line 2: Reason + Ratio */}
+                            <div className="home-health-row-meta">
+                              <span className="home-health-reason">{reasonText}</span>
+                              <span className="home-health-ratio">
+                                {p.done}/{p.total} done
+                              </span>
+                            </div>
+
+                            {/* Line 3: Progress track */}
+                            <div className="home-health-track">
+                              <div
+                                className={`home-health-fill ${statusClass}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        )
+                      })
+                    })()}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
 
           {/* C. ASSIGNED BY ME */}
-          <div className="home-card home-card--quiet">
+          <div className={`home-card home-card--quiet${assignedCollapsed ? ' is-collapsed' : ''}`}>
             <div className="home-card-header">
-              <div className="home-card-title">
+              <button
+                type="button"
+                className="home-card-toggle home-card-title"
+                aria-expanded={!assignedCollapsed}
+                aria-controls="home-card-body-assigned-by-me"
+                onClick={() => toggleCard('assigned-by-me')}
+              >
                 <span>Assigned by me</span>
-              </div>
+                <ChevronDown size={15} strokeWidth={2} className="home-card-chevron" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 className="home-card-action"
@@ -821,44 +947,53 @@ export function DashboardPage() {
               </button>
             </div>
 
-            {assignedByMe.length === 0 ? (
-              <div className="home-assigned-compact-empty">
-                <div className="home-assigned-empty-left">
-                  <CheckCircle2 size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-                  <span>You haven't assigned any tasks</span>
-                </div>
-                <button
-                  type="button"
-                  className="home-assigned-compact-btn"
-                  onClick={() => navigate('/workspace/tasks?action=new-task')}
-                >
-                  + Assign
-                </button>
-              </div>
-            ) : (
-              <div className="home-assigned-list">
-                {assignedByMe.map((item) => {
-                  const statusBadge = getStatusBadge(item.status)
-                  const dueInfo = formatTaskDue(item.dueDate)
-                  return (
-                    <div
-                      key={item.id}
-                      className="home-assigned-item"
-                      onClick={() => handleJumpProject(item.projectId)}
-                    >
-                      <div className="home-assigned-line1">{item.title}</div>
-                      <div className="home-assigned-line2">
-                        <span>{item.assigneeName}</span>
-                        <span className={`home-status-pill ${statusBadge.className}`}>
-                          {statusBadge.label}
-                        </span>
-                        {dueInfo.label && <span>{dueInfo.label}</span>}
-                      </div>
+            <div
+              id="home-card-body-assigned-by-me"
+              className="home-card-body"
+              aria-hidden={assignedCollapsed}
+              inert={assignedCollapsed || undefined}
+            >
+              <div className="home-card-body-inner">
+                {assignedByMe.length === 0 ? (
+                  <div className="home-assigned-compact-empty">
+                    <div className="home-assigned-empty-left">
+                      <CheckCircle2 size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                      <span>You haven't assigned any tasks</span>
                     </div>
-                  )
-                })}
+                    <button
+                      type="button"
+                      className="home-assigned-compact-btn"
+                      onClick={() => navigate('/workspace/tasks?action=new-task')}
+                    >
+                      + Assign
+                    </button>
+                  </div>
+                ) : (
+                  <div className="home-assigned-list">
+                    {assignedByMe.map((item) => {
+                      const statusBadge = getStatusBadge(item.status)
+                      const dueInfo = formatTaskDue(item.dueDate)
+                      return (
+                        <div
+                          key={item.id}
+                          className="home-assigned-item"
+                          onClick={() => handleJumpProject(item.projectId)}
+                        >
+                          <div className="home-assigned-line1">{item.title}</div>
+                          <div className="home-assigned-line2">
+                            <span>{item.assigneeName}</span>
+                            <span className={`home-status-pill ${statusBadge.className}`}>
+                              {statusBadge.label}
+                            </span>
+                            {dueInfo.label && <span>{dueInfo.label}</span>}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
         </div>
       </div>
