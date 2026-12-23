@@ -5609,7 +5609,7 @@ html.dark .topbar {
 }
 .chat-message:hover,
 .chat-message.hovered {
-  background: rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.032);
 }
 .dark .chat-message:hover,
 .dark .chat-message.hovered {
@@ -7520,10 +7520,10 @@ html.dark .topbar {
   transform: translateY(-1px);
 }
 :root:not(.dark) .home-jump-card {
-  background: rgba(0, 0, 0, 0.05);
+  background: rgba(0, 0, 0, 0.075);
 }
 :root:not(.dark) .home-jump-card:hover {
-  background: rgba(0, 0, 0, 0.085);
+  background: rgba(0, 0, 0, 0.115);
 }
 
 .home-jump-card-title {
@@ -7547,6 +7547,9 @@ html.dark .topbar {
 .home-jump-card-meta {
   font-size: 13.5px;
   color: var(--text-tertiary);
+}
+:root:not(.dark) .home-jump-card-meta {
+  color: var(--text-secondary);
 }
 
 .home-jump-footer {
