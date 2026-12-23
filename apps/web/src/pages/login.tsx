@@ -369,9 +369,9 @@ export default function LoginPage() {
                     <div className="auth-preview-avatars">
                       <span
                         className="auth-preview-avatar"
-                        style={{ background: getAvatarColor('Daniel') }}
+                        style={{ background: getAvatarColor('Eli') }}
                       >
-                        {getInitials('Daniel')}
+                        {getInitials('Eli')}
                       </span>
                       <span
                         className="auth-preview-avatar"
@@ -425,7 +425,7 @@ export default function LoginPage() {
                     <span className="auth-preview-time">Today</span>
                   </div>
                   <div className="auth-preview-msg-text">
-                    <span className="auth-preview-mention">@Daniel</span> ready to review{' '}
+                    <span className="auth-preview-mention">@Eli</span> ready to review{' '}
                     <span className="auth-preview-ref">CPR-1</span> before handoff.
                   </div>
                   <span className="auth-preview-reply-pill">1 reply · Today</span>
