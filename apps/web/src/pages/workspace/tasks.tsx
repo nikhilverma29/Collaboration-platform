@@ -635,9 +635,6 @@ export function TasksPage() {
         }
       }
     }
-    if (set.size === 0) {
-      ;['Frontend', 'Backend', 'API', 'Bug', 'Design', 'P0'].forEach((t) => set.add(t))
-    }
     return Array.from(set).sort()
   }, [tasksByColumn])
 
@@ -1307,40 +1304,44 @@ export function TasksPage() {
                 </div>
               </div>
 
-              <div className="tasks-popover-divider" />
+              {availableTags.length > 0 && (
+                <>
+                  <div className="tasks-popover-divider" />
 
-              <div className="tasks-popover-section">
-                <div className="tasks-popover-title">Tags</div>
-                <div className="tasks-filter-pills wrap">
-                  {availableTags.map(tag => {
-                    const cfg = getTagColor(tag)
-                    const isSelected = tagFilter.includes(tag)
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        className={`tasks-filter-pill tag-pill${isSelected ? ' selected' : ''}`}
-                        onClick={() => {
-                          setTagFilter(prev =>
-                            prev.includes(tag) ? prev.filter(x => x !== tag) : [...prev, tag]
-                          )
-                        }}
-                        style={{
-                          backgroundColor: isSelected ? cfg.bg : 'var(--surface-hover)',
-                          color: isSelected ? cfg.text : 'var(--text-secondary)',
-                          borderColor: isSelected ? cfg.border : 'var(--border-subtle)',
-                        }}
-                      >
-                        <Tag size={10} strokeWidth={2} />
-                        <span>{tag}</span>
-                        {isSelected && (
-                          <Check size={11} strokeWidth={3} style={{ marginLeft: 'auto', color: cfg.text }} />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+                  <div className="tasks-popover-section">
+                    <div className="tasks-popover-title">Tags</div>
+                    <div className="tasks-filter-pills wrap">
+                      {availableTags.map(tag => {
+                        const cfg = getTagColor(tag)
+                        const isSelected = tagFilter.includes(tag)
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={`tasks-filter-pill tag-pill${isSelected ? ' selected' : ''}`}
+                            onClick={() => {
+                              setTagFilter(prev =>
+                                prev.includes(tag) ? prev.filter(x => x !== tag) : [...prev, tag]
+                              )
+                            }}
+                            style={{
+                              backgroundColor: isSelected ? cfg.bg : 'var(--surface-hover)',
+                              color: isSelected ? cfg.text : 'var(--text-secondary)',
+                              borderColor: isSelected ? cfg.border : 'var(--border-subtle)',
+                            }}
+                          >
+                            <Tag size={10} strokeWidth={2} />
+                            <span>{tag}</span>
+                            {isSelected && (
+                              <Check size={11} strokeWidth={3} style={{ marginLeft: 'auto', color: cfg.text }} />
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
 
               {(priorityFilter.length > 0 || statusFilter.length > 0 || tagFilter.length > 0) && (
                 <div className="tasks-popover-footer">

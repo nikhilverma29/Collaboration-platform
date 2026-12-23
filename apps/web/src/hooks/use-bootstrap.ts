@@ -34,34 +34,6 @@ export function useBootstrap() {
     applyAccent(accentColor)
 
     // Step 2 — Verify session
-    // ── Demo mode ─────────────────────────────────────────────────────────
-    // If ?demo=1 is in the URL, skip the API call and use mock auth state.
-    // This lets you see the full workspace shell without a live backend.
-    // NEVER ships to production — it relies on the URL param being present.
-    const isDemo = new URLSearchParams(window.location.search).get('demo') === '1'
-
-    if (isDemo) {
-      const { setUser, setTenant, setBootstrapping } = useAuthStore.getState()
-      setUser({ id: 'demo-user', email: 'demo@syncra.app', displayName: 'Demo User', avatarUrl: null })
-      setTenant({
-        workspaceId: 'demo-ws',
-        role: 'OWNER',
-        workspace: {
-          id: 'demo-ws',
-          name: 'Syncra Demo',
-          slug: 'syncra-demo',
-          logoUrl: null,
-          inviteCode: 'DEMO',
-          ownerId: 'demo-user',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z',
-        },
-      })
-      setBootstrapping(false)
-      return
-    }
-    // ── End demo mode ──────────────────────────────────────────────────────
-
     async function checkSession() {
       try {
         const res = await api.get<{ success: true; data: AuthUser }>('/users/me')
