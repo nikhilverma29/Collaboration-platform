@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
+import { useWorkspaceDataStore } from '@/stores/workspace-data-store'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { useTaskStore } from '@/stores/task-store'
 import { chatStorageApi, messagesApi } from '@/lib/chat-api'
@@ -2946,6 +2947,9 @@ function ThreadPanel({
 // ChatPage
 // ---------------------------------------------------------------------------
 
+const EMPTY_MEMBERS: WorkspaceMember[] = []
+const EMPTY_TASKS: Task[] = []
+
 export function ChatPage() {
   const channels = useChatStore((s) => s.channels)
   const activeChannelId = useChatStore((s) => s.activeChannelId)
@@ -2968,8 +2972,14 @@ export function ChatPage() {
   const setActiveProject = useTaskStore((s) => s.setActiveProject)
   const navigate = useNavigate()
 
-  const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([])
-  const [fetchedTasks, setFetchedTasks] = useState<Task[]>([])
+  const cachedWorkspaceId = useWorkspaceDataStore((s) => s.cachedWorkspaceId)
+  const cachedMembers = useWorkspaceDataStore((s) => s.members)
+  const cachedAllTasks = useWorkspaceDataStore((s) => s.allTasks)
+  const fetchMembers = useWorkspaceDataStore((s) => s.fetchMembers)
+  const fetchAllTasks = useWorkspaceDataStore((s) => s.fetchAllTasks)
+  const addAllTask = useWorkspaceDataStore((s) => s.addAllTask)
+  const workspaceMembers = cachedWorkspaceId === workspaceId ? cachedMembers : EMPTY_MEMBERS
+  const fetchedTasks = cachedWorkspaceId === workspaceId ? cachedAllTasks : EMPTY_TASKS
   const [editingTopic, setEditingTopic] = useState(false)
   const [topicDraft, setTopicDraft] = useState('')
   const [savingTopic, setSavingTopic] = useState(false)
@@ -3008,17 +3018,12 @@ export function ChatPage() {
     return () => setLabel(null)
   }, [connectRealtime, setLabel])
 
-  // Load workspace members once per workspace for @mention autocomplete and highlighting
+  // Load workspace members via shared SWR cache for @mention autocomplete and highlighting
   useEffect(() => {
-    if (!workspaceId) return
-    let active = true
-    workspaceSettingsApi.getMembers(workspaceId)
-      .then((list) => {
-        if (active) setWorkspaceMembers(list)
-      })
-      .catch(() => {})
-    return () => { active = false }
-  }, [workspaceId])
+    if (workspaceId) {
+      void fetchMembers(workspaceId)
+    }
+  }, [workspaceId, fetchMembers])
 
   // Ensure projects and tasks across the workspace are cached for #task autocomplete
   useEffect(() => {
@@ -3027,22 +3032,14 @@ export function ChatPage() {
     }
   }, [projects.length, fetchProjects])
 
-  const projectsKey = useMemo(() => projects.map((p) => p.id).join(','), [projects])
+  const projectsKey = useMemo(() => projects.map((p) => p.id).sort().join(','), [projects])
 
   useEffect(() => {
-    if (projects.length === 0) return
-    let active = true
-    Promise.allSettled(projects.map((p) => tasksApi.list({ projectId: p.id })))
-      .then((results) => {
-        if (!active) return
-        const combined: Task[] = []
-        for (const res of results) {
-          if (res.status === 'fulfilled') combined.push(...res.value)
-        }
-        setFetchedTasks(combined)
-      })
-    return () => { active = false }
-  }, [projectsKey, projects])
+    const currentProjects = useTaskStore.getState().projects
+    if (workspaceId && currentProjects.length > 0) {
+      void fetchAllTasks(workspaceId, currentProjects)
+    }
+  }, [workspaceId, projectsKey, fetchAllTasks])
 
   // Auto-select first channel or channel from URL param
   useEffect(() => {
@@ -3603,7 +3600,9 @@ export function ChatPage() {
           message={msgToTaskSource}
           onClose={() => setMsgToTaskSource(null)}
           onCreated={(task) => {
-            setFetchedTasks((prev) => (prev.some((t) => t.id === task.id) ? prev : [task, ...prev]))
+            if (workspaceId) {
+              addAllTask(workspaceId, task)
+            }
             setLinkedTasksByMsgId((prev) => ({
               ...prev,
               [msgToTaskSource.id]: {

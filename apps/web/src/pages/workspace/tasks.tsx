@@ -12,7 +12,8 @@ import { useChatStore } from '@/stores/chat-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
-import { workspaceSettingsApi, type WorkspaceMember } from '@/lib/settings-api'
+import { useWorkspaceDataStore } from '@/stores/workspace-data-store'
+import type { WorkspaceMember } from '@/lib/settings-api'
 import { TaskDetailDrawer } from '@/components/tasks/task-detail-drawer'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
 import { formatTaskCode } from '@/lib/task-code'
@@ -33,6 +34,7 @@ const SORT_OPTIONS: { key: SortOption; label: string }[] = [
 ]
 
 const PRIORITY_ORDER: TaskPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW']
+const EMPTY_MEMBERS: WorkspaceMember[] = []
 const STATUS_ORDER: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']
 
 const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; icon: React.ElementType }> = {
@@ -553,7 +555,10 @@ export function TasksPage() {
   const { setLabel } = useBreadcrumbStore()
   const tenant = useAuthStore((s) => s.tenant)
   const currentUser = useAuthStore((s) => s.user)
-  const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([])
+  const cachedWorkspaceId = useWorkspaceDataStore((s) => s.cachedWorkspaceId)
+  const cachedMembers = useWorkspaceDataStore((s) => s.members)
+  const fetchMembers = useWorkspaceDataStore((s) => s.fetchMembers)
+  const workspaceMembers = cachedWorkspaceId === tenant?.workspaceId ? cachedMembers : EMPTY_MEMBERS
 
   // ── Filters & Sort state ──────────────────────────────────────────────
   const [searchQuery, setSearchQuery]       = useState('')
@@ -592,16 +597,12 @@ export function TasksPage() {
     if (!sidebarCollapsed) setProjectSwitcherOpen(false)
   }, [sidebarCollapsed])
 
-  // Fetch workspace members for assignee chips
+  // Fetch workspace members via shared SWR cache for assignee chips
   useEffect(() => {
-    let isMounted = true
     if (tenant?.workspaceId) {
-      workspaceSettingsApi.getMembers(tenant.workspaceId)
-        .then(data => { if (isMounted) setWorkspaceMembers(data) })
-        .catch(() => {})
+      void fetchMembers(tenant.workspaceId)
     }
-    return () => { isMounted = false }
-  }, [tenant?.workspaceId])
+  }, [tenant?.workspaceId, fetchMembers])
 
   // Aggregate member chips (workspace members + task assignees)
   const memberChips = useMemo(() => {
