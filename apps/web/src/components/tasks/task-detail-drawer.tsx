@@ -15,7 +15,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   X, Copy, Check, Circle, AlertCircle,
   Calendar, Plus, Trash2, Send, ChevronDown,
-  User, Flag, Tag, UserPlus, Pencil,
+  User, Flag, Tag, UserPlus, Pencil, ArrowDown,
 } from 'lucide-react'
 import { useTaskStore, type TaskSubtask, type TaskComment } from '@/stores/task-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -210,6 +210,10 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
   const [sendingComment, setSendingComment] = useState(false)
   const commentsBottomRef = useRef<HTMLDivElement>(null)
   const shouldScrollCommentsRef = useRef(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false)
 
   // ── Tags & Labels state ───────────────────────────────────────────────
   const [tags, setTags] = useState<string[]>(() => {
@@ -361,6 +365,36 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     shouldScrollCommentsRef.current = false
     commentsBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [comments.length])
+
+  // ── Floating "Latest" jump button visibility ──────────────────────────
+  const updateJumpVisibility = useCallback(() => {
+    const el = window.innerWidth <= 860 ? bodyRef.current : mainRef.current
+    if (!el) {
+      setShowJumpToLatest(false)
+      return
+    }
+    const overflows = el.scrollHeight - el.clientHeight > 40
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+    setShowJumpToLatest(overflows && distFromBottom > 120)
+  }, [])
+
+  useEffect(() => {
+    const mainEl = mainRef.current
+    const bodyEl = bodyRef.current
+    mainEl?.addEventListener('scroll', updateJumpVisibility, { passive: true })
+    bodyEl?.addEventListener('scroll', updateJumpVisibility, { passive: true })
+    window.addEventListener('resize', updateJumpVisibility)
+    return () => {
+      mainEl?.removeEventListener('scroll', updateJumpVisibility)
+      bodyEl?.removeEventListener('scroll', updateJumpVisibility)
+      window.removeEventListener('resize', updateJumpVisibility)
+    }
+  }, [updateJumpVisibility])
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(updateJumpVisibility)
+    return () => window.cancelAnimationFrame(raf)
+  }, [task.id, subtasks.length, comments.length, updateJumpVisibility])
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
@@ -629,12 +663,13 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
         </header>
 
         {/* ── OPTION B TWO-COLUMN BODY (Main canvas + Inspector rail) ── */}
-        <div className="tdd-body">
+        <div className="tdd-body" ref={bodyRef}>
           {/* ════════════════════════════════════════════════════════════════
               MAIN PANE: Title · Description · Subtasks · Activity & Composer
              ════════════════════════════════════════════════════════════════ */}
-          <div className="tdd-main">
-            <div className="tdd-main-inner">
+          <div className="tdd-main-wrap">
+            <div className="tdd-main" ref={mainRef}>
+              <div className="tdd-main-inner">
               {/* Completion toggle + Editable H1 Title */}
               <div className="tdd-title-row">
                 <button
@@ -882,7 +917,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                 )}
 
                 {/* Honest chat-style composer shell */}
-                <div className="tdd-composer-row">
+                <div className="tdd-composer-row" ref={composerRef}>
                   <Avatar name={currentUser?.displayName ?? 'You'} size={26} />
                   <div className="tdd-comment-box">
                     <textarea
@@ -914,7 +949,21 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                   </div>
                 </div>
               </section>
+              </div>
             </div>
+
+            {showJumpToLatest && (
+              <button
+                type="button"
+                className="tdd-jump-latest-btn"
+                onClick={() => composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })}
+                title="Jump to latest comment"
+                aria-label="Jump to latest comment"
+              >
+                <ArrowDown size={13} strokeWidth={2.25} aria-hidden="true" />
+                <span>Latest</span>
+              </button>
+            )}
           </div>
 
           {/* ════════════════════════════════════════════════════════════════
