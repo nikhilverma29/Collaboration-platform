@@ -14,10 +14,13 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import api from '@/lib/api'
+import { requestGoogleAuthCode } from '@/lib/google-oauth'
 import { useAuthStore } from '@/stores/auth-store'
 import { ThemeSelector } from '@/components/theme-selector'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
 import type { AuthUser, WorkspaceMembership, ApiSuccess } from '@/types'
+
+const GOOGLE_CLIENT_ID = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim()
 
 // ---------------------------------------------------------------------------
 // Types
@@ -192,7 +195,9 @@ export default function LoginPage() {
   const [form, setForm] = useState<FormState>({ displayName: '', email: '', password: '' })
   const [errors, setErrors] = useState<FieldError>({})
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [capsLockOn, setCapsLockOn] = useState(false)
+  const isBusy = loading || googleLoading
 
   function field(key: keyof FormState) {
     return {
@@ -205,14 +210,30 @@ export default function LoginPage() {
   }
 
   function switchMode(next: Mode) {
+    if (isBusy) return
     setMode(next)
     setErrors({})
     setCapsLockOn(false)
     setForm({ displayName: '', email: '', password: '' })
   }
 
+  async function finishAuth(userData: AuthUser) {
+    setUser({ ...userData, avatarUrl: userData.avatarUrl ?? null })
+
+    // Load workspace memberships before navigating
+    try {
+      const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
+      setMemberships(wsRes.data.data)
+    } catch {
+      // Non-fatal — workspace select page will retry
+    }
+
+    navigate(redirectTo, { replace: true })
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (isBusy) return
 
     const fieldErrors = validate(mode, form)
     if (Object.keys(fieldErrors).length > 0) {
@@ -229,25 +250,15 @@ export default function LoginPage() {
           email: form.email,
           password: form.password,
         })
-        setUser({ ...res.data.data, avatarUrl: res.data.data.avatarUrl ?? null })
+        await finishAuth(res.data.data)
       } else {
         const res = await api.post<ApiSuccess<AuthUser>>('/auth/register', {
           displayName: form.displayName,
           email: form.email,
           password: form.password,
         })
-        setUser({ ...res.data.data, avatarUrl: res.data.data.avatarUrl ?? null })
+        await finishAuth(res.data.data)
       }
-
-      // Load workspace memberships before navigating
-      try {
-        const wsRes = await api.get<ApiSuccess<WorkspaceMembership[]>>('/workspaces')
-        setMemberships(wsRes.data.data)
-      } catch {
-        // Non-fatal — workspace select page will retry
-      }
-
-      navigate(redirectTo, { replace: true })
     } catch (err: any) {
       const msg =
         err?.response?.data?.error?.message ??
@@ -258,6 +269,29 @@ export default function LoginPage() {
       setErrors({ global: typeof msg === 'string' ? msg : 'Something went wrong' })
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    if (!GOOGLE_CLIENT_ID || isBusy) return
+    setGoogleLoading(true)
+    setErrors({})
+
+    try {
+      const code = await requestGoogleAuthCode(GOOGLE_CLIENT_ID)
+      if (!code) return
+
+      const res = await api.post<ApiSuccess<AuthUser>>('/auth/google', { code })
+      await finishAuth(res.data.data)
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error?.message ??
+        err?.response?.data?.error ??
+        err?.message ??
+        'Google sign-in failed. Please try again.'
+      setErrors({ global: typeof msg === 'string' ? msg : 'Google sign-in failed. Please try again.' })
+    } finally {
+      setGoogleLoading(false)
     }
   }
 
@@ -457,6 +491,7 @@ export default function LoginPage() {
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => switchMode(m)}
+                disabled={isBusy}
                 className={`auth-tab${mode === m ? ' active' : ''}`}
               >
                 {m === 'login' ? 'Sign in' : 'Register'}
@@ -474,7 +509,7 @@ export default function LoginPage() {
                   type="text"
                   autoComplete="name"
                   placeholder="Alex Johnson"
-                  disabled={loading}
+                  disabled={isBusy}
                   error={errors.displayName}
                   {...field('displayName')}
                 />
@@ -486,7 +521,7 @@ export default function LoginPage() {
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
-                disabled={loading}
+                disabled={isBusy}
                 error={errors.email}
                 {...field('email')}
               />
@@ -500,7 +535,7 @@ export default function LoginPage() {
                 showToggle
                 capsLock={capsLockOn}
                 onCapsLockChange={setCapsLockOn}
-                disabled={loading}
+                disabled={isBusy}
                 error={errors.password}
                 {...field('password')}
               />
@@ -516,7 +551,7 @@ export default function LoginPage() {
             <button
               type="submit"
               className="btn btn-primary btn-full auth-submit"
-              disabled={loading}
+              disabled={isBusy}
             >
               {loading ? (
                 <Loader2 size={15} className="animate-spin" />
@@ -528,6 +563,50 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+
+          {GOOGLE_CLIENT_ID && (
+            <>
+              <div className="auth-divider" aria-hidden="true">
+                <span>or</span>
+              </div>
+
+              <button
+                type="button"
+                className="auth-google-btn"
+                onClick={handleGoogleSignIn}
+                disabled={isBusy}
+              >
+                {googleLoading ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    <span>Connecting…</span>
+                  </>
+                ) : (
+                  <>
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                      />
+                    </svg>
+                    <span>Continue with Google</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
         </div>
       </main>
     </div>

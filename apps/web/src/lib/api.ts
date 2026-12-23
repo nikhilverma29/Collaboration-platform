@@ -25,7 +25,7 @@ function onRefreshed(success: boolean) {
 }
 
 // Auth endpoints that should never trigger a token refresh attempt
-const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/google', '/auth/refresh', '/auth/logout']
 // Workspace switch should not trigger its own re-switch loop
 const NO_SWITCH_PATHS  = [...NO_REFRESH_PATHS, '/workspaces']
 
