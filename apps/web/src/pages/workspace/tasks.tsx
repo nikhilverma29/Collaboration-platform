@@ -1,11 +1,10 @@
 import { useEffect, useState, useRef, useMemo } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
-  Plus, ChevronDown, X, Circle,
-  AlertCircle, ArrowUp, Minus, CheckCircle2, Clock,
+  Plus, ChevronDown, X,
   MoreHorizontal, Loader2, FolderOpen, MessageSquare,
-  Search, SlidersHorizontal, ArrowUpDown, RotateCcw, Check, Flag,
-  CheckSquare, Tag, Calendar, ChevronLeft, ChevronRight,
+  Search, SlidersHorizontal, ArrowUpDown, RotateCcw, Check,
+  CheckSquare, Tag, Calendar,
 } from 'lucide-react'
 import { useTaskStore } from '@/stores/task-store'
 import { useChatStore } from '@/stores/chat-store'
@@ -15,8 +14,16 @@ import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { useWorkspaceDataStore } from '@/stores/workspace-data-store'
 import type { WorkspaceMember } from '@/lib/settings-api'
 import { TaskDetailDrawer } from '@/components/tasks/task-detail-drawer'
+import { DateCalendarPopover } from '@/components/tasks/date-calendar-popover'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
 import { formatTaskCode } from '@/lib/task-code'
+import { formatDueDateTrigger, toLocalNoonIso } from '@/lib/date'
+import {
+  PRIORITY_ORDER,
+  BOARD_STATUS_ORDER as STATUS_ORDER,
+  PRIORITY_CONFIG,
+  STATUS_CONFIG,
+} from '@/lib/task-meta'
 import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus, type Column, type Project } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -33,24 +40,7 @@ const SORT_OPTIONS: { key: SortOption; label: string }[] = [
   { key: 'createdAt', label: 'Recently Created' },
 ]
 
-const PRIORITY_ORDER: TaskPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW']
 const EMPTY_MEMBERS: WorkspaceMember[] = []
-const STATUS_ORDER: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']
-
-const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; icon: React.ElementType }> = {
-  URGENT: { label: 'Urgent', color: 'var(--error)',           icon: AlertCircle },
-  HIGH:   { label: 'High',   color: 'var(--priority-high)',   icon: ArrowUp },
-  MEDIUM: { label: 'Medium', color: 'var(--priority-medium)', icon: Minus },
-  LOW:    { label: 'Low',    color: 'var(--priority-low)',    icon: Flag },
-}
-
-const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: React.ElementType }> = {
-  TODO:        { label: 'To Do',       color: 'var(--text-tertiary)',    icon: Circle },
-  IN_PROGRESS: { label: 'In Progress', color: 'var(--accent-brand)',     icon: Clock },
-  IN_REVIEW:   { label: 'In Review',   color: '#6366f1',                 icon: Circle },
-  DONE:        { label: 'Done',        color: 'var(--success)',          icon: CheckCircle2 },
-  CANCELLED:   { label: 'Cancelled',   color: 'var(--text-disabled)',    icon: X },
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -370,44 +360,6 @@ function KanbanColumn({
 }
 
 // ---------------------------------------------------------------------------
-// Local-timezone date helpers (CreateTaskModal)
-// ---------------------------------------------------------------------------
-
-const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const
-
-function toLocalDateKey(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-function parseLocalDateKey(key: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key)
-  if (!match) return null
-  const y = Number(match[1])
-  const m = Number(match[2])
-  const d = Number(match[3])
-  const date = new Date(y, m - 1, d)
-  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) {
-    return null
-  }
-  return date
-}
-
-function formatDueDateTrigger(key: string): string {
-  const d = parseLocalDateKey(key)
-  if (!d) return 'No due date'
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
-function toLocalNoonIso(key: string): string | undefined {
-  const d = parseLocalDateKey(key)
-  if (!d) return undefined
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0).toISOString()
-}
-
-// ---------------------------------------------------------------------------
 // Create Task Modal
 // ---------------------------------------------------------------------------
 
@@ -427,10 +379,6 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
   const [loading,     setLoading]     = useState(false)
   const [error,       setError]       = useState<string | null>(null)
   const [openPicker,  setOpenPicker]  = useState<'column' | 'priority' | 'dueDate' | null>(null)
-  const [viewMonth,   setViewMonth]   = useState<{ year: number; month: number }>(() => {
-    const today = new Date()
-    return { year: today.getFullYear(), month: today.getMonth() }
-  })
   const titleRef = useRef<HTMLInputElement>(null)
   const pickerRowRef = useRef<HTMLDivElement>(null)
 
@@ -466,43 +414,9 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
   const selectedCol = columns.find(c => c.id === colId) ?? columns[0]
   const selectedPriority = PRIORITY_CONFIG[priority]
   const SelectedPriorityIcon = selectedPriority.icon
-  const todayKey = toLocalDateKey(new Date())
-
-  const calendarDays = useMemo(() => {
-    const firstDayOfWeek = new Date(viewMonth.year, viewMonth.month, 1).getDay()
-    const cells: Array<{ key: string; date: Date; day: number; inMonth: boolean }> = []
-    for (let i = 0; i < 42; i++) {
-      const date = new Date(viewMonth.year, viewMonth.month, 1 - firstDayOfWeek + i)
-      cells.push({
-        key: toLocalDateKey(date),
-        date,
-        day: date.getDate(),
-        inMonth: date.getMonth() === viewMonth.month,
-      })
-    }
-    return cells
-  }, [viewMonth.year, viewMonth.month])
-
-  const viewMonthLabel = new Date(viewMonth.year, viewMonth.month, 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  })
-
-  const shiftMonth = (delta: number) => {
-    setViewMonth((prev) => {
-      const next = new Date(prev.year, prev.month + delta, 1)
-      return { year: next.getFullYear(), month: next.getMonth() }
-    })
-  }
 
   const toggleDatePicker = () => {
-    if (openPicker === 'dueDate') {
-      setOpenPicker(null)
-      return
-    }
-    const base = parseLocalDateKey(dueDate) ?? new Date()
-    setViewMonth({ year: base.getFullYear(), month: base.getMonth() })
-    setOpenPicker('dueDate')
+    setOpenPicker(p => (p === 'dueDate' ? null : 'dueDate'))
   }
 
   const submit = async () => {
@@ -673,89 +587,13 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
               </button>
 
               {openPicker === 'dueDate' && (
-                <div
-                  className="modal-picker-popover modal-date-popover"
-                  role="dialog"
-                  aria-label="Choose due date"
-                >
-                  <div className="modal-date-header">
-                    <button
-                      type="button"
-                      className="modal-date-nav-btn"
-                      aria-label="Previous month"
-                      onClick={() => shiftMonth(-1)}
-                    >
-                      <ChevronLeft size={14} strokeWidth={2} />
-                    </button>
-                    <span className="modal-date-title">{viewMonthLabel}</span>
-                    <button
-                      type="button"
-                      className="modal-date-nav-btn"
-                      aria-label="Next month"
-                      onClick={() => shiftMonth(1)}
-                    >
-                      <ChevronRight size={14} strokeWidth={2} />
-                    </button>
-                  </div>
-
-                  <div className="modal-date-weekdays" aria-hidden="true">
-                    {WEEKDAY_LABELS.map(label => (
-                      <span key={label} className="modal-date-weekday">{label}</span>
-                    ))}
-                  </div>
-
-                  <div className="modal-date-grid">
-                    {calendarDays.map(cell => {
-                      const isToday = cell.key === todayKey
-                      const isSelected = cell.key === dueDate
-                      return (
-                        <button
-                          key={cell.key}
-                          type="button"
-                          aria-label={cell.date.toLocaleDateString('en-US', {
-                            weekday: 'long',
-                            month: 'long',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
-                          aria-pressed={isSelected}
-                          className={`modal-date-day${cell.inMonth ? '' : ' outside'}${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}`}
-                          onClick={() => {
-                            setDueDate(cell.key)
-                            setViewMonth({ year: cell.date.getFullYear(), month: cell.date.getMonth() })
-                            setOpenPicker(null)
-                          }}
-                        >
-                          {cell.day}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  <div className="modal-date-footer">
-                    <button
-                      type="button"
-                      className="modal-date-action"
-                      onClick={() => {
-                        setDueDate(todayKey)
-                        setOpenPicker(null)
-                      }}
-                    >
-                      Today
-                    </button>
-                    <button
-                      type="button"
-                      className="modal-date-action"
-                      disabled={!dueDate}
-                      onClick={() => {
-                        setDueDate('')
-                        setOpenPicker(null)
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
+                <DateCalendarPopover
+                  value={dueDate}
+                  onSelect={(dateKey) => {
+                    setDueDate(dateKey)
+                    setOpenPicker(null)
+                  }}
+                />
               )}
             </div>
           </div>

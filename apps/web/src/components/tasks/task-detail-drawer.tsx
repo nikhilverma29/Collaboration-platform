@@ -13,13 +13,16 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  X, Copy, Check, Circle, Clock, CheckCircle2, AlertCircle,
-  ArrowUp, Minus, Calendar, Plus, Trash2, Send, ChevronDown,
+  X, Copy, Check, Circle, AlertCircle,
+  Calendar, Plus, Trash2, Send, ChevronDown,
   User, Flag, Tag, UserPlus,
 } from 'lucide-react'
 import { useTaskStore, type TaskSubtask, type TaskComment } from '@/stores/task-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { workspaceSettingsApi, type WorkspaceMember } from '@/lib/settings-api'
+import { DateCalendarPopover } from '@/components/tasks/date-calendar-popover'
+import { formatDueDateTrigger, formatDueRelative, isoToLocalDateKey, toLocalNoonIso } from '@/lib/date'
+import { STATUS_CONFIG, PRIORITY_CONFIG, STATUS_ORDER, PRIORITY_ORDER } from '@/lib/task-meta'
 import { getTagColor, getTaskTags, parseTags, type Task, type TaskPriority, type TaskStatus } from '@/types'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
 import { formatTaskCode } from '@/lib/task-code'
@@ -61,28 +64,6 @@ function getInitialComments(
 }
 
 // ---------------------------------------------------------------------------
-// Constants & Configurations
-// ---------------------------------------------------------------------------
-
-const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; icon: React.ElementType; bg: string }> = {
-  TODO:        { label: 'To Do',       color: 'var(--text-tertiary)',  icon: Circle,       bg: 'var(--surface-active)' },
-  IN_PROGRESS: { label: 'In Progress', color: 'var(--accent-brand)',   icon: Clock,        bg: 'var(--accent-ghost)' },
-  IN_REVIEW:   { label: 'In Review',   color: 'var(--warning)',        icon: AlertCircle,  bg: 'rgba(245,158,11,0.1)' },
-  DONE:        { label: 'Done',        color: 'var(--success)',        icon: CheckCircle2, bg: 'rgba(34,197,94,0.1)' },
-  CANCELLED:   { label: 'Cancelled',   color: 'var(--text-disabled)',  icon: X,            bg: 'var(--surface-hover)' },
-}
-
-const PRIORITY_CONFIG: Record<TaskPriority, { label: string; color: string; icon: React.ElementType; flagEmoji: string }> = {
-  URGENT: { label: 'Urgent', color: 'var(--error)',           icon: AlertCircle, flagEmoji: '🔴' },
-  HIGH:   { label: 'High',   color: 'var(--priority-high)',   icon: ArrowUp,     flagEmoji: '🟠' },
-  MEDIUM: { label: 'Medium', color: 'var(--priority-medium)', icon: Minus,       flagEmoji: '🟡' },
-  LOW:    { label: 'Low',    color: 'var(--priority-low)',    icon: Flag,        flagEmoji: '⚪' },
-}
-
-const STATUS_ORDER: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED']
-const PRIORITY_ORDER: TaskPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW']
-
-// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -96,19 +77,6 @@ function formatRelTime(dateStr: string): string {
   const d = Math.floor(h / 24)
   if (d < 7) return `${d}d ago`
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-}
-
-function formatDue(dateStr: string): { label: string; urgent: boolean } {
-  const d = new Date(dateStr)
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-  if (d < todayStart) return { label: `Overdue · ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, urgent: true }
-  if (d <= todayEnd) return { label: 'Due Today', urgent: true }
-  const diff = Math.ceil((d.getTime() - todayEnd.getTime()) / 86400000)
-  if (diff === 1) return { label: 'Tomorrow', urgent: false }
-  if (diff <= 6) return { label: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), urgent: false }
-  return { label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), urgent: false }
 }
 
 // ---------------------------------------------------------------------------
@@ -452,7 +420,10 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
       const entry = addComment(taskId, {
         authorId: currentUser?.id ?? '',
         authorName: currentUser?.displayName ?? 'You',
-        content: `assigned to ${member.displayName}`,
+        content:
+          member.id === currentUser?.id
+            ? 'assigned this task to themselves'
+            : `assigned to ${member.displayName}`,
         isSystem: true,
       })
       setCommentsState((prev) => [...prev, entry])
@@ -470,31 +441,19 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
   }
 
   const handleDueDateChange = async (val: string) => {
-    setDueDate(val)
     setDueDateOpen(false)
-    const iso = val ? new Date(val).toISOString() : null
+    const iso = val ? (toLocalNoonIso(val) ?? null) : null
+    setDueDate(iso ?? '')
     await updateTask(taskId, { dueDate: iso })
     const entry = addComment(taskId, {
       authorId: currentUser?.id ?? '',
       authorName: currentUser?.displayName ?? 'You',
       content: val
-        ? `set due date to ${new Date(val).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+        ? `set due date to ${formatDueDateTrigger(val)}`
         : `cleared the due date`,
       isSystem: true,
     })
     setCommentsState((prev) => [...prev, entry])
-  }
-
-  const handleSetQuickDueDate = (type: 'today' | 'tomorrow' | 'nextWeek' | 'clear') => {
-    if (type === 'clear') {
-      handleDueDateChange('')
-      return
-    }
-    const d = new Date()
-    if (type === 'tomorrow') d.setDate(d.getDate() + 1)
-    if (type === 'nextWeek') d.setDate(d.getDate() + 7)
-    const formatted = d.toISOString().split('T')[0]
-    handleDueDateChange(formatted)
   }
 
   const handleAddSubtask = () => {
@@ -563,8 +522,8 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
     }
   }
 
-  const dueDateDisplay = dueDate ? formatDue(dueDate) : null
-  const dueDateInputVal = dueDate ? new Date(dueDate).toISOString().split('T')[0] : ''
+  const dueDateDisplay = dueDate ? formatDueRelative(dueDate) : null
+  const dueDateInputVal = isoToLocalDateKey(dueDate)
 
   return (
     <>
@@ -685,6 +644,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       setPriorityOpen(false)
                       setAssigneeOpen(false)
                       setDueDateOpen(false)
+                      setTagsOpen(false)
                     }}
                     style={{ color: STATUS_CONFIG[status].color, background: STATUS_CONFIG[status].bg }}
                   >
@@ -734,13 +694,17 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       setStatusOpen(false)
                       setAssigneeOpen(false)
                       setDueDateOpen(false)
+                      setTagsOpen(false)
                     }}
                     style={{
                       color: PRIORITY_CONFIG[priority].color,
-                      background: `${PRIORITY_CONFIG[priority].color}14`,
+                      background: PRIORITY_CONFIG[priority].bg,
                     }}
                   >
-                    <span>{PRIORITY_CONFIG[priority].flagEmoji}</span>
+                    {(() => {
+                      const Icon = PRIORITY_CONFIG[priority].icon
+                      return <Icon size={12} strokeWidth={2.25} />
+                    })()}
                     <span>{PRIORITY_CONFIG[priority].label}</span>
                     <ChevronDown size={11} strokeWidth={2} style={{ opacity: 0.6 }} />
                   </button>
@@ -749,6 +713,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                     <div className="tdd-dropdown" onClick={(e) => e.stopPropagation()}>
                       {PRIORITY_ORDER.map((p) => {
                         const cfg = PRIORITY_CONFIG[p]
+                        const Icon = cfg.icon
                         return (
                           <button
                             key={p}
@@ -756,8 +721,10 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                             className={`tdd-dropdown-item${priority === p ? ' active' : ''}`}
                             onClick={() => handlePriorityChange(p)}
                           >
-                            <span>{cfg.flagEmoji}</span>
-                            <span style={{ color: cfg.color, fontWeight: 500 }}>{cfg.label}</span>
+                            <Icon size={13} strokeWidth={2.25} style={{ color: cfg.color, flexShrink: 0 }} />
+                            <span style={{ color: priority === p ? undefined : cfg.color, fontWeight: 500 }}>
+                              {cfg.label}
+                            </span>
                             {priority === p && <Check size={12} strokeWidth={2.5} style={{ marginLeft: 'auto', color: cfg.color }} />}
                           </button>
                         )
@@ -782,6 +749,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       setStatusOpen(false)
                       setPriorityOpen(false)
                       setDueDateOpen(false)
+                      setTagsOpen(false)
                     }}
                     style={{ background: 'var(--surface-active)' }}
                   >
@@ -848,17 +816,19 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
               <div className="tdd-prop-row">
                 <div className="tdd-prop-label">
                   <Calendar size={12} strokeWidth={2} />
-                  <span>Due Date</span>
+                  <span>Due date</span>
                 </div>
                 <div className="tdd-prop-control">
                   <button
                     type="button"
                     className="tdd-pill-btn"
+                    title={dueDateDisplay?.tooltip || undefined}
                     onClick={() => {
                       setDueDateOpen((v) => !v)
                       setStatusOpen(false)
                       setPriorityOpen(false)
                       setAssigneeOpen(false)
+                      setTagsOpen(false)
                     }}
                     style={{
                       color: dueDateDisplay?.urgent ? 'var(--error)' : dueDateDisplay ? 'var(--text-primary)' : 'var(--text-tertiary)',
@@ -866,46 +836,16 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                     }}
                   >
                     <Calendar size={12} strokeWidth={2} />
-                    <span>{dueDateDisplay?.label ?? 'Set due date'}</span>
+                    <span>{dueDateDisplay?.label || 'Set due date'}</span>
                     <ChevronDown size={11} strokeWidth={2} style={{ opacity: 0.6 }} />
                   </button>
 
                   {dueDateOpen && (
-                    <div className="tdd-dropdown date-picker" onClick={(e) => e.stopPropagation()}>
-                      <div className="tdd-dropdown-header">Quick Presets</div>
-                      <div className="tdd-date-presets">
-                        <button type="button" className="tdd-date-preset-btn" onClick={() => handleSetQuickDueDate('today')}>
-                          Today
-                        </button>
-                        <button type="button" className="tdd-date-preset-btn" onClick={() => handleSetQuickDueDate('tomorrow')}>
-                          Tomorrow
-                        </button>
-                        <button type="button" className="tdd-date-preset-btn" onClick={() => handleSetQuickDueDate('nextWeek')}>
-                          Next Week
-                        </button>
-                      </div>
-
-                      <div className="tdd-date-input-wrap">
-                        <label className="tdd-date-label">Custom Date</label>
-                        <input
-                          type="date"
-                          className="tdd-date-input"
-                          value={dueDateInputVal}
-                          onChange={(e) => handleDueDateChange(e.target.value)}
-                        />
-                      </div>
-
-                      {dueDate && (
-                        <button
-                          type="button"
-                          className="tdd-dropdown-item danger"
-                          onClick={() => handleSetQuickDueDate('clear')}
-                        >
-                          <X size={12} strokeWidth={2} />
-                          <span>Clear due date</span>
-                        </button>
-                      )}
-                    </div>
+                    <DateCalendarPopover
+                      value={dueDateInputVal}
+                      onSelect={handleDueDateChange}
+                      className="tdd-dropdown date-picker"
+                    />
                   )}
                 </div>
               </div>
@@ -962,12 +902,12 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                         title="Add tag"
                       >
                         <Plus size={11} strokeWidth={2.5} />
-                        <span>Add Tag</span>
+                        <span>Add tag</span>
                       </button>
 
                       {tagsOpen && (
                         <div className="tdd-dropdown tags-picker" onClick={(e) => e.stopPropagation()}>
-                          <div className="tdd-dropdown-header">Add or Create Tag</div>
+                          <div className="tdd-dropdown-header">Add or create tag</div>
 
                           {/* Custom tag input */}
                           <div className="tdd-tag-input-wrap">
@@ -988,7 +928,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                           </div>
 
                           {/* Quick suggestions */}
-                          <div className="tdd-dropdown-header" style={{ marginTop: '0.25rem' }}>Quick Suggestions</div>
+                          <div className="tdd-dropdown-header" style={{ marginTop: '0.25rem' }}>Quick suggestions</div>
                           <div className="tdd-tag-suggestions">
                             {['Frontend', 'Backend', 'API', 'Bug', 'Design', 'P0', 'Documentation', 'Refactor'].map((suggested) => {
                               const isAdded = tags.some((t) => t.toLowerCase() === suggested.toLowerCase())
@@ -1132,7 +1072,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                   <input
                     type="text"
                     className="tdd-subtask-input"
-                    placeholder="+ Add subtask (press Enter)"
+                    placeholder="Add subtask (press Enter)"
                     value={newSubtaskTitle}
                     onChange={(e) => setNewSubtaskTitle(e.target.value)}
                     onKeyDown={(e) => {
