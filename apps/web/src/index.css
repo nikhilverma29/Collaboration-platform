@@ -2209,6 +2209,15 @@ html.dark .topbar {
   background: var(--surface-hover);
   border-color: var(--border-card);
 }
+:root:not(.dark) .tasks-channel-btn {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: var(--text-primary);
+}
+:root:not(.dark) .tasks-channel-btn:hover {
+  background: rgba(0, 0, 0, 0.075);
+  border-color: rgba(0, 0, 0, 0.20);
+}
 
 /* ── Instant Task Search ── */
 .tasks-search-wrap {
@@ -2599,6 +2608,16 @@ html.dark .topbar {
   border-color: var(--border-strong);
 }
 .tasks-new-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+:root:not(.dark) .tasks-new-btn {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(0, 0, 0, 0.14);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+:root:not(.dark) .tasks-new-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.22);
+}
 
 .tasks-create-project-btn {
   display: inline-flex;
@@ -6020,6 +6039,12 @@ html.dark .topbar {
   background: rgba(0, 0, 0, 0.115);
   color: var(--text-primary);
 }
+:root:not(.dark) .chat-thread-trigger {
+  background: rgba(0, 0, 0, 0.035);
+}
+:root:not(.dark) .chat-thread-trigger:hover {
+  background: rgba(0, 0, 0, 0.065);
+}
 .dark .chat-thread-trigger {
   background: rgba(255, 255, 255, 0.075);
 }
@@ -8343,6 +8368,12 @@ html.dark .topbar {
   max-width: 320px;
 }
 .msg-task-badge:hover { background: rgba(0, 0, 0, 0.115); }
+:root:not(.dark) .msg-task-badge {
+  background: rgba(0, 0, 0, 0.035);
+}
+:root:not(.dark) .msg-task-badge:hover {
+  background: rgba(0, 0, 0, 0.065);
+}
 .dark .msg-task-badge {
   background: rgba(255, 255, 255, 0.075);
 }
@@ -8367,7 +8398,7 @@ html.dark .topbar {
   flex-shrink: 0;
 }
 :root:not(.dark) .msg-task-badge .msg-task-badge-code {
-  background: rgba(0, 0, 0, 0.075);
+  background: rgba(0, 0, 0, 0.045);
   padding: 0.125rem 0.375rem;
 }
 .dark .msg-task-badge-code {
@@ -8382,6 +8413,9 @@ html.dark .topbar {
   font-weight: 600;
   color: var(--text-secondary);
   background: rgba(0, 0, 0, 0.07);
+}
+:root:not(.dark) .msg-task-badge-code.not-found {
+  background: rgba(0, 0, 0, 0.045);
 }
 .dark .msg-task-badge-code.not-found {
   font-weight: 600;
@@ -8409,6 +8443,9 @@ html.dark .topbar {
   letter-spacing: 0.02em;
   cursor: pointer;
   transition: filter var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard);
+}
+:root:not(.dark) .syn-ref-token {
+  background: rgba(0, 0, 0, 0.04);
 }
 .dark .syn-ref-token {
   color: #e2a94b;
@@ -8456,7 +8493,7 @@ html.dark .topbar {
   box-shadow: none;
   width: fit-content;
   max-width: 100%;
-  background: rgba(0, 0, 0, 0.065);
+  background: rgba(0, 0, 0, 0.035);
 }
 .dark .task-unfurl-card.not-found,
 .dark .task-unfurl-card.not-found:hover {
