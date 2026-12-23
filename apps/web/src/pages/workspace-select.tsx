@@ -13,7 +13,6 @@ import {
   UserPlus,
 } from 'lucide-react'
 import api from '@/lib/api'
-import { ThemeSelector } from '@/components/theme-selector'
 import { useAuthStore } from '@/stores/auth-store'
 import { getAvatarColor, getInitials } from '@/lib/avatar'
 import type { ApiSuccess, Workspace, WorkspaceMembership, WorkspaceRole } from '@/types'
@@ -355,7 +354,6 @@ export default function WorkspaceSelectPage() {
           <div className="auth-brand-mark" aria-hidden="true">S</div>
           <span className="auth-brand-wordmark">Syncra</span>
         </div>
-        <ThemeSelector />
       </header>
 
       <main className="ws-select-main">

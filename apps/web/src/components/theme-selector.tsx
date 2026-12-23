@@ -48,6 +48,7 @@ export function ThemeSelector({ compact = false, onSelect }: ThemeSelectorProps)
               type="button"
               onClick={() => handleSelect(value)}
               title={label}
+              aria-label={label}
               aria-pressed={isActive}
               className={`theme-selector-btn compact${isActive ? ' active' : ''}`}
             >

@@ -299,7 +299,7 @@ export default function LoginPage() {
     <div className="auth-shell">
       {/* Corner theme toggle */}
       <div className="auth-theme-toggle">
-        <ThemeSelector />
+        <ThemeSelector compact />
       </div>
 
       {/* Left showcase panel (hidden <= 920px) */}
