@@ -5,7 +5,7 @@ import {
   AlertCircle, ArrowUp, Minus, CheckCircle2, Clock,
   MoreHorizontal, Loader2, FolderOpen, MessageSquare,
   Search, SlidersHorizontal, ArrowUpDown, RotateCcw, Check, Flag,
-  CheckSquare, Tag,
+  CheckSquare, Tag, Calendar, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { useTaskStore } from '@/stores/task-store'
 import { useChatStore } from '@/stores/chat-store'
@@ -370,6 +370,44 @@ function KanbanColumn({
 }
 
 // ---------------------------------------------------------------------------
+// Local-timezone date helpers (CreateTaskModal)
+// ---------------------------------------------------------------------------
+
+const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const
+
+function toLocalDateKey(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function parseLocalDateKey(key: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key)
+  if (!match) return null
+  const y = Number(match[1])
+  const m = Number(match[2])
+  const d = Number(match[3])
+  const date = new Date(y, m - 1, d)
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) {
+    return null
+  }
+  return date
+}
+
+function formatDueDateTrigger(key: string): string {
+  const d = parseLocalDateKey(key)
+  if (!d) return 'No due date'
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function toLocalNoonIso(key: string): string | undefined {
+  const d = parseLocalDateKey(key)
+  if (!d) return undefined
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0).toISOString()
+}
+
+// ---------------------------------------------------------------------------
 // Create Task Modal
 // ---------------------------------------------------------------------------
 
@@ -388,9 +426,84 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
   const [dueDate,     setDueDate]     = useState('')
   const [loading,     setLoading]     = useState(false)
   const [error,       setError]       = useState<string | null>(null)
+  const [openPicker,  setOpenPicker]  = useState<'column' | 'priority' | 'dueDate' | null>(null)
+  const [viewMonth,   setViewMonth]   = useState<{ year: number; month: number }>(() => {
+    const today = new Date()
+    return { year: today.getFullYear(), month: today.getMonth() }
+  })
   const titleRef = useRef<HTMLInputElement>(null)
+  const pickerRowRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => { setTimeout(() => titleRef.current?.focus(), 50) }, [])
+
+  useEffect(() => {
+    if (!openPicker) return
+    const handleMouseDown = (e: MouseEvent) => {
+      if (pickerRowRef.current && !pickerRowRef.current.contains(e.target as Node)) {
+        setOpenPicker(null)
+      }
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    return () => document.removeEventListener('mousedown', handleMouseDown)
+  }, [openPicker])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (openPicker !== null) {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpenPicker(null)
+      } else {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [openPicker, onClose])
+
+  const selectedCol = columns.find(c => c.id === colId) ?? columns[0]
+  const selectedPriority = PRIORITY_CONFIG[priority]
+  const SelectedPriorityIcon = selectedPriority.icon
+  const todayKey = toLocalDateKey(new Date())
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfWeek = new Date(viewMonth.year, viewMonth.month, 1).getDay()
+    const cells: Array<{ key: string; date: Date; day: number; inMonth: boolean }> = []
+    for (let i = 0; i < 42; i++) {
+      const date = new Date(viewMonth.year, viewMonth.month, 1 - firstDayOfWeek + i)
+      cells.push({
+        key: toLocalDateKey(date),
+        date,
+        day: date.getDate(),
+        inMonth: date.getMonth() === viewMonth.month,
+      })
+    }
+    return cells
+  }, [viewMonth.year, viewMonth.month])
+
+  const viewMonthLabel = new Date(viewMonth.year, viewMonth.month, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  })
+
+  const shiftMonth = (delta: number) => {
+    setViewMonth((prev) => {
+      const next = new Date(prev.year, prev.month + delta, 1)
+      return { year: next.getFullYear(), month: next.getMonth() }
+    })
+  }
+
+  const toggleDatePicker = () => {
+    if (openPicker === 'dueDate') {
+      setOpenPicker(null)
+      return
+    }
+    const base = parseLocalDateKey(dueDate) ?? new Date()
+    setViewMonth({ year: base.getFullYear(), month: base.getMonth() })
+    setOpenPicker('dueDate')
+  }
 
   const submit = async () => {
     if (!title.trim()) { setError('Title is required'); return }
@@ -400,7 +513,7 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
         projectId, columnId: colId, title: title.trim(),
         description: description || undefined,
         priority,
-        dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
+        dueDate: dueDate ? toLocalNoonIso(dueDate) : undefined,
       })
       onCreated()
       onClose()
@@ -416,7 +529,7 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
       <div className="modal" role="dialog" aria-label="Create task" style={{ zIndex: 301 }}>
         <div className="modal-header">
           <span className="modal-title">New Task</span>
-          <button className="modal-close" onClick={onClose}><X size={14} strokeWidth={2} /></button>
+          <button type="button" className="modal-close" onClick={onClose}><X size={14} strokeWidth={2} /></button>
         </div>
 
         <div className="modal-body">
@@ -437,24 +550,213 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
             rows={3}
           />
 
-          <div className="modal-row">
+          <div className="modal-row" ref={pickerRowRef}>
+            {/* Column picker */}
             <div className="modal-field">
-              <label className="modal-label">Column</label>
-              <select className="modal-select" value={colId} onChange={e => setColId(e.target.value)}>
-                {columns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              <label className="modal-label" htmlFor="create-task-col">Column</label>
+              <button
+                id="create-task-col"
+                type="button"
+                className={`modal-picker-trigger${openPicker === 'column' ? ' open' : ''}`}
+                aria-haspopup="listbox"
+                aria-expanded={openPicker === 'column'}
+                onClick={() => setOpenPicker(p => (p === 'column' ? null : 'column'))}
+              >
+                <span className="modal-picker-value">
+                  <span className="modal-picker-label">{selectedCol?.name ?? 'Select column'}</span>
+                </span>
+                <ChevronDown size={13} strokeWidth={1.75} className="modal-picker-chevron" />
+              </button>
+
+              {openPicker === 'column' && (
+                <div
+                  className="modal-picker-popover"
+                  role="listbox"
+                  aria-labelledby="create-task-col"
+                >
+                  {columns.map(c => {
+                    const isSelected = c.id === colId
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`modal-picker-option${isSelected ? ' selected' : ''}`}
+                        onClick={() => {
+                          setColId(c.id)
+                          setOpenPicker(null)
+                        }}
+                      >
+                        <span className="modal-picker-option-label">{c.name}</span>
+                        {isSelected && <Check size={12} strokeWidth={2.5} className="modal-picker-check" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
+
+            {/* Priority picker */}
             <div className="modal-field">
-              <label className="modal-label">Priority</label>
-              <select className="modal-select" value={priority} onChange={e => setPriority(e.target.value as TaskPriority)}>
-                {(Object.keys(PRIORITY_CONFIG) as TaskPriority[]).map(p => (
-                  <option key={p} value={p}>{PRIORITY_CONFIG[p].label}</option>
-                ))}
-              </select>
+              <label className="modal-label" htmlFor="create-task-priority">Priority</label>
+              <button
+                id="create-task-priority"
+                type="button"
+                className={`modal-picker-trigger${openPicker === 'priority' ? ' open' : ''}`}
+                aria-haspopup="listbox"
+                aria-expanded={openPicker === 'priority'}
+                onClick={() => setOpenPicker(p => (p === 'priority' ? null : 'priority'))}
+              >
+                <span className="modal-picker-value">
+                  <SelectedPriorityIcon size={12} strokeWidth={2.25} style={{ color: selectedPriority.color, flexShrink: 0 }} />
+                  <span className="modal-picker-label">{selectedPriority.label}</span>
+                </span>
+                <ChevronDown size={13} strokeWidth={1.75} className="modal-picker-chevron" />
+              </button>
+
+              {openPicker === 'priority' && (
+                <div
+                  className="modal-picker-popover"
+                  role="listbox"
+                  aria-labelledby="create-task-priority"
+                >
+                  {PRIORITY_ORDER.map(p => {
+                    const cfg = PRIORITY_CONFIG[p]
+                    const Icon = cfg.icon
+                    const isSelected = p === priority
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`modal-picker-option${isSelected ? ' selected' : ''}`}
+                        onClick={() => {
+                          setPriority(p)
+                          setOpenPicker(null)
+                        }}
+                      >
+                        <span className="modal-picker-option-main">
+                          <Icon size={12} strokeWidth={2.25} style={{ color: cfg.color, flexShrink: 0 }} />
+                          <span className="modal-picker-option-label">{cfg.label}</span>
+                        </span>
+                        {isSelected && <Check size={12} strokeWidth={2.5} className="modal-picker-check" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
+
+            {/* Due date picker */}
             <div className="modal-field">
-              <label className="modal-label">Due date</label>
-              <input type="date" className="modal-select" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+              <label className="modal-label" htmlFor="create-task-due">Due date</label>
+              <button
+                id="create-task-due"
+                type="button"
+                className={`modal-picker-trigger${openPicker === 'dueDate' ? ' open' : ''}`}
+                aria-haspopup="dialog"
+                aria-expanded={openPicker === 'dueDate'}
+                onClick={toggleDatePicker}
+              >
+                <span className="modal-picker-value">
+                  <Calendar
+                    size={13}
+                    strokeWidth={1.75}
+                    style={{ color: dueDate ? 'var(--text-secondary)' : 'var(--text-tertiary)', flexShrink: 0 }}
+                  />
+                  <span className={`modal-picker-label${dueDate ? '' : ' placeholder'}`}>
+                    {dueDate ? formatDueDateTrigger(dueDate) : 'No due date'}
+                  </span>
+                </span>
+              </button>
+
+              {openPicker === 'dueDate' && (
+                <div
+                  className="modal-picker-popover modal-date-popover"
+                  role="dialog"
+                  aria-label="Choose due date"
+                >
+                  <div className="modal-date-header">
+                    <button
+                      type="button"
+                      className="modal-date-nav-btn"
+                      aria-label="Previous month"
+                      onClick={() => shiftMonth(-1)}
+                    >
+                      <ChevronLeft size={14} strokeWidth={2} />
+                    </button>
+                    <span className="modal-date-title">{viewMonthLabel}</span>
+                    <button
+                      type="button"
+                      className="modal-date-nav-btn"
+                      aria-label="Next month"
+                      onClick={() => shiftMonth(1)}
+                    >
+                      <ChevronRight size={14} strokeWidth={2} />
+                    </button>
+                  </div>
+
+                  <div className="modal-date-weekdays" aria-hidden="true">
+                    {WEEKDAY_LABELS.map(label => (
+                      <span key={label} className="modal-date-weekday">{label}</span>
+                    ))}
+                  </div>
+
+                  <div className="modal-date-grid">
+                    {calendarDays.map(cell => {
+                      const isToday = cell.key === todayKey
+                      const isSelected = cell.key === dueDate
+                      return (
+                        <button
+                          key={cell.key}
+                          type="button"
+                          aria-label={cell.date.toLocaleDateString('en-US', {
+                            weekday: 'long',
+                            month: 'long',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                          aria-pressed={isSelected}
+                          className={`modal-date-day${cell.inMonth ? '' : ' outside'}${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}`}
+                          onClick={() => {
+                            setDueDate(cell.key)
+                            setViewMonth({ year: cell.date.getFullYear(), month: cell.date.getMonth() })
+                            setOpenPicker(null)
+                          }}
+                        >
+                          {cell.day}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div className="modal-date-footer">
+                    <button
+                      type="button"
+                      className="modal-date-action"
+                      onClick={() => {
+                        setDueDate(todayKey)
+                        setOpenPicker(null)
+                      }}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      className="modal-date-action"
+                      disabled={!dueDate}
+                      onClick={() => {
+                        setDueDate('')
+                        setOpenPicker(null)
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -462,8 +764,8 @@ function CreateTaskModal({ projectId, columnId, columns, onClose, onCreated }: {
         </div>
 
         <div className="modal-footer">
-          <button className="modal-btn secondary" onClick={onClose}>Cancel</button>
-          <button className="modal-btn primary" onClick={submit} disabled={loading}>
+          <button type="button" className="modal-btn secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="modal-btn primary" onClick={submit} disabled={loading}>
             {loading ? <Loader2 size={13} strokeWidth={2} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Plus size={13} strokeWidth={2.5} />}
             Create Task
           </button>
