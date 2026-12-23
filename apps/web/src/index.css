@@ -7403,14 +7403,18 @@ html.dark .topbar {
   align-items: center;
   gap: 0.25rem;
   font-size: 13px;
-  color: var(--text-tertiary);
+  font-weight: 500;
+  color: var(--text-secondary);
   background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(0, 0, 0, 0.14);
   border-radius: 0.25rem;
   padding: 2px 7px;
   cursor: pointer;
   transition: all var(--duration-fast) var(--ease-standard);
   font-family: inherit;
+}
+.dark .home-project-badge {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 .home-project-badge:hover {
   color: var(--accent-brand);
