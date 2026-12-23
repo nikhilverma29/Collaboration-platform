@@ -18,7 +18,6 @@ import {
   Folder,
   Hash,
   Plus,
-  Settings,
   Inbox,
 } from 'lucide-react'
 
@@ -646,17 +645,6 @@ export function DashboardPage() {
               </>
             )}
           </div>
-        </div>
-        <div className="home-greeting-actions">
-          <button
-            id="home-settings-btn"
-            className="home-icon-btn"
-            onClick={() => navigate('/workspace/settings')}
-            title="Workspace settings"
-            aria-label="Workspace settings"
-          >
-            <Settings size={14} strokeWidth={1.75} />
-          </button>
         </div>
       </div>
 

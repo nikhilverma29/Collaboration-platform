@@ -13,8 +13,6 @@ import {
   Users,
   Command,
   Sparkles,
-  LogOut,
-  Settings,
   Copy,
   Check,
   X,
@@ -24,8 +22,6 @@ import api from '@/lib/api'
 import { useUIStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
-import { ThemeSelector } from '@/components/theme-selector'
-import { getAvatarColor, getInitials } from '@/lib/avatar'
 
 interface NotificationItem {
   id: string
@@ -80,8 +76,6 @@ const CREATE_ITEMS = [
 
 export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
   const { sidebarCollapsed, toggleSidebar } = useUIStore()
-  const user    = useAuthStore((s) => s.user)
-  const logout  = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
   const location = useLocation()
   const breadcrumbs   = useBreadcrumbs()
@@ -91,9 +85,8 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
     (navigator as any).userAgentData?.platform ?? navigator.platform ?? navigator.userAgent
   )
 
-  const [createOpen,  setCreateOpen]  = useState(false)
-  const [notifOpen,   setNotifOpen]   = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [notifOpen,  setNotifOpen]  = useState(false)
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [notifsLoading, setNotifsLoading] = useState(false)
@@ -106,13 +99,9 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
 
   const unreadCount = notifications.filter((n) => !n.isRead).length
 
-  const userInitials = getInitials(user?.displayName)
-  const avatarBgStyle = user?.displayName ? { background: getAvatarColor(user.displayName) } : undefined
-
   const closeAll = () => {
     setCreateOpen(false)
     setNotifOpen(false)
-    setProfileOpen(false)
   }
 
   const fetchNotifications = async () => {
@@ -135,7 +124,6 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
     const next = !notifOpen
     setNotifOpen(next)
     setCreateOpen(false)
-    setProfileOpen(false)
     if (next) {
       fetchNotifications()
     }
@@ -344,7 +332,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
             aria-label="Create new"
             aria-expanded={createOpen}
             aria-haspopup="true"
-            onClick={() => { setCreateOpen((o) => !o); setNotifOpen(false); setProfileOpen(false) }}
+            onClick={() => { setCreateOpen((o) => !o); setNotifOpen(false) }}
           >
             <Plus size={13} strokeWidth={2.5} />
             <span>New</span>
@@ -377,93 +365,10 @@ export function Topbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
             </div>
           )}
         </div>
-
-        {/* Profile avatar — opens account/appearance popover */}
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <button
-            id="profile-btn"
-            className="topbar-profile-btn"
-            style={avatarBgStyle}
-            title={`${user?.displayName ?? 'Profile'} · Settings`}
-            aria-label="Open profile menu"
-            aria-expanded={profileOpen}
-            aria-haspopup="true"
-            onClick={() => { setProfileOpen((o) => !o); setCreateOpen(false); setNotifOpen(false) }}
-          >
-            {userInitials}
-          </button>
-
-          {profileOpen && (
-            <div
-              className="topbar-popover"
-              style={{ width: '16rem', right: 0 }}
-              role="dialog"
-              aria-label="Profile and preferences"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* User identity */}
-              <div className="topbar-popover-header" style={{ paddingBottom: '0.375rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <div
-                    className="topbar-profile-btn"
-                    style={{ width: '2rem', height: '2rem', fontSize: '13px', cursor: 'default', flexShrink: 0, ...(avatarBgStyle ?? {}) }}
-                  >
-                    {userInitials}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {user?.displayName ?? 'Profile'}
-                    </div>
-                    <div style={{ fontSize: '13px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {user?.email ?? ''}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '0 0 0.25rem' }} />
-
-              {/* Theme toggle — Appearance section */}
-              <div style={{ padding: '0.25rem 0.625rem 0.375rem' }}>
-                <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '0.375rem' }}>
-                  Appearance
-                </div>
-                <ThemeSelector onSelect={closeAll} />
-              </div>
-
-              <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '0.25rem 0' }} />
-
-              {/* Settings link */}
-              <button
-                className="topbar-menu-item"
-                role="menuitem"
-                onClick={() => { closeAll(); navigate('/workspace/settings') }}
-              >
-                <Settings size={13} strokeWidth={1.75} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                <span style={{ flex: 1, textAlign: 'left' }}>Settings &amp; Profile</span>
-              </button>
-
-              {/* Sign out */}
-              <button
-                className="topbar-menu-item"
-                role="menuitem"
-                style={{ color: 'var(--error)' }}
-                onClick={() => {
-                  closeAll()
-                  logout()
-                  navigate('/login')
-                }}
-              >
-                <LogOut size={13} strokeWidth={1.75} style={{ flexShrink: 0 }} />
-                <span style={{ flex: 1, textAlign: 'left' }}>Sign out</span>
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Backdrop to close popovers */}
-      {(createOpen || notifOpen || profileOpen) && (
+      {(createOpen || notifOpen) && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 70 }}
           onClick={closeAll}

@@ -14,6 +14,8 @@ import {
   Loader2,
 } from 'lucide-react'
 import api from '@/lib/api'
+import { ThemeSelector } from '@/components/theme-selector'
+import { getAvatarColor, getInitials } from '@/lib/avatar'
 import { useAuthStore } from '@/stores/auth-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useHomeStore } from '@/stores/home-store'
@@ -342,6 +344,144 @@ function WorkspaceSwitcher() {
 }
 
 // ---------------------------------------------------------------------------
+// RailProfileMenu
+// ---------------------------------------------------------------------------
+
+function RailProfileMenu() {
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const clearTenant = useAuthStore((s) => s.clearTenant)
+  const logout = useAuthStore((s) => s.logout)
+
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  const userInitials = getInitials(user?.displayName)
+  const avatarBgStyle = user?.displayName ? { background: getAvatarColor(user.displayName) } : undefined
+
+  // Click-outside and Escape key listener (matches WorkspaceSwitcher)
+  useEffect(() => {
+    if (!open) return
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  const handleLogout = async () => {
+    setOpen(false)
+    try {
+      await api.post('/auth/logout')
+    } catch {}
+    clearTenant()
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <div className="rail-profile-wrap" ref={wrapRef}>
+      <button
+        id="profile-btn"
+        type="button"
+        className="rail-profile-btn"
+        style={avatarBgStyle}
+        title={user?.displayName ? `${user.displayName} · Profile` : 'Profile'}
+        aria-label="Open profile menu"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {userInitials}
+      </button>
+
+      {open && (
+        <div
+          className="rail-profile-popover"
+          role="dialog"
+          aria-label="Profile and preferences"
+        >
+          {/* User identity */}
+          <div className="rail-profile-header">
+            <div
+              className="rail-profile-btn"
+              style={{
+                width: '2rem',
+                height: '2rem',
+                fontSize: '13px',
+                cursor: 'default',
+                pointerEvents: 'none',
+                ...(avatarBgStyle ?? {}),
+              }}
+              aria-hidden="true"
+            >
+              {userInitials}
+            </div>
+            <div className="rail-profile-header-meta">
+              <div className="rail-profile-name">
+                {user?.displayName ?? 'Profile'}
+              </div>
+              <div className="rail-profile-email">
+                {user?.email ?? ''}
+              </div>
+            </div>
+          </div>
+
+          {/* Appearance */}
+          <div className="ws-switcher-section">
+            <div className="rail-profile-appearance">
+              <div className="rail-profile-appearance-label">Appearance</div>
+              <ThemeSelector onSelect={() => setOpen(false)} />
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="ws-switcher-section">
+            <button
+              type="button"
+              className="ws-switcher-row"
+              onClick={() => {
+                setOpen(false)
+                navigate('/workspace/settings')
+              }}
+            >
+              <Settings size={14} strokeWidth={1.75} style={{ flexShrink: 0, color: 'var(--text-secondary)' }} />
+              <span className="ws-switcher-name">Settings &amp; Profile</span>
+            </button>
+          </div>
+
+          {/* Logout */}
+          <div className="ws-switcher-section">
+            <button
+              type="button"
+              className="ws-switcher-row danger"
+              onClick={handleLogout}
+            >
+              <LogOut size={14} strokeWidth={1.75} style={{ flexShrink: 0 }} />
+              <span className="ws-switcher-name">Sign out</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Rail
 // ---------------------------------------------------------------------------
 
@@ -353,11 +493,10 @@ function WorkspaceSwitcher() {
  * Contains:
  * - Workspace logo mark at top (workspace initial — acts as a home anchor)
  * - Major product area nav items (Home, Tasks, Chat, Docs, Calendar, AI)
- * - [divider]
- * - Profile button (single canonical account control access point)
+ * - Bottom utility divider
+ * - Icon-only Settings link + Profile button (account & appearance menu)
  *
  * The Rail does NOT contain:
- * - A separate Settings gear (Settings is accessed via Profile)
  * - Workspace-specific entities or deep contextual navigation
  * - Anything that belongs to the Secondary Sidebar or Topbar
  */
@@ -480,6 +619,22 @@ export function Rail() {
           )
         })}
       </nav>
+
+      {/* Bottom utility controls */}
+      <div className="rail-bottom">
+        <div className="rail-bottom-divider" aria-hidden="true" />
+        <NavLink
+          to="/workspace/settings"
+          title="Settings"
+          aria-label="Settings"
+          className={({ isActive }) => `rail-item rail-item--icon-only${isActive ? ' active' : ''}`}
+        >
+          <span className="rail-item-icon">
+            <Settings size={18} strokeWidth={1.75} />
+          </span>
+        </NavLink>
+        <RailProfileMenu />
+      </div>
     </aside>
   )
 }
