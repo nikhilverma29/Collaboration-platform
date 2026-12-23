@@ -161,6 +161,7 @@ export class TaskService {
         },
         include: {
           assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+          reporter: { select: { id: true, displayName: true, avatarUrl: true } },
           column: TASK_COLUMN_PROJECT_INCLUDE,
         },
       });
@@ -194,6 +195,7 @@ export class TaskService {
         },
         include: {
           assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+          reporter: { select: { id: true, displayName: true, avatarUrl: true } },
           column: TASK_COLUMN_PROJECT_INCLUDE,
         }
       });
@@ -280,6 +282,7 @@ export class TaskService {
         },
         include: {
           assignee: { select: { id: true, displayName: true, avatarUrl: true } },
+          reporter: { select: { id: true, displayName: true, avatarUrl: true } },
           column: TASK_COLUMN_PROJECT_INCLUDE,
         },
       });

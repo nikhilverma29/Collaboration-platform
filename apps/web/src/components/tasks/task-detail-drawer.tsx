@@ -15,7 +15,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   X, Copy, Check, Circle, AlertCircle,
   Calendar, Plus, Trash2, Send, ChevronDown,
-  User, Flag, Tag, UserPlus,
+  User, Flag, Tag, UserPlus, Pencil,
 } from 'lucide-react'
 import { useTaskStore, type TaskSubtask, type TaskComment } from '@/stores/task-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -99,14 +99,15 @@ function formatFullDateTime(dateStr: string): string {
   })
 }
 
-function formatShortLocalDate(dateStr: string): string {
-  const d = new Date(dateStr)
-  if (isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+function formatSystemContent(authorName: string, content: string): string {
+  const lower = content.trim().toLowerCase()
+  if (
+    lower === 'assigned this task to themselves' ||
+    lower === `assigned to ${authorName.trim().toLowerCase()}`
+  ) {
+    return 'self-assigned this task'
+  }
+  return content
 }
 
 // ---------------------------------------------------------------------------
@@ -458,7 +459,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
         authorName: currentUser?.displayName ?? 'You',
         content:
           member.id === currentUser?.id
-            ? 'assigned this task to themselves'
+            ? 'self-assigned this task'
             : `assigned to ${member.displayName}`,
         isSystem: true,
       })
@@ -675,6 +676,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                       title="Click to edit title inline"
                     >
                       {title}
+                      <Pencil size={13} strokeWidth={1.75} className="tdd-title-edit-icon" aria-hidden="true" />
                     </h1>
                   )}
                 </div>
@@ -683,7 +685,20 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
               {/* Description (open-canvas at rest) */}
               <section className="tdd-section" aria-label="Description">
                 <div className="tdd-section-header">
-                  <span className="tdd-section-title">Description</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+                    <span className="tdd-section-title">Description</span>
+                    {!editingDesc && (
+                      <button
+                        type="button"
+                        className="tdd-section-edit-btn"
+                        onClick={() => setEditingDesc(true)}
+                        aria-label="Edit description"
+                        title="Edit description"
+                      >
+                        <Pencil size={12} strokeWidth={1.75} />
+                      </button>
+                    )}
+                  </div>
                   {descSaving && <span className="tdd-section-badge">Saving…</span>}
                 </div>
 
@@ -816,7 +831,9 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <span className="tdd-section-title">Activity</span>
                     {commentCount > 0 && (
-                      <span className="tdd-subtask-badge">{commentCount}</span>
+                      <span className="tdd-activity-badge">
+                        {commentCount === 1 ? '1 comment' : `${commentCount} comments`}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -831,7 +848,7 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                           </div>
                           <div className="tdd-activity-content">
                             <span className="tdd-activity-author">{entry.authorName}</span>
-                            <span className="tdd-activity-text">{entry.content}</span>
+                            <span className="tdd-activity-text">{formatSystemContent(entry.authorName, entry.content)}</span>
                             <span
                               className="tdd-activity-time"
                               title={formatFullDateTime(entry.createdAt)}
@@ -1144,7 +1161,6 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                           style={{
                             backgroundColor: color.bg,
                             color: color.text,
-                            borderColor: color.border,
                           }}
                         >
                           <span>{tag}</span>
@@ -1219,7 +1235,6 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
                                   style={{
                                     backgroundColor: isAdded ? 'var(--surface-hover)' : color.bg,
                                     color: isAdded ? 'var(--text-disabled)' : color.text,
-                                    borderColor: isAdded ? 'var(--border-subtle)' : color.border,
                                   }}
                                 >
                                   <span>{suggested}</span>
@@ -1241,14 +1256,20 @@ export function TaskDetailDrawer({ task, projectName, onClose }: TaskDetailDrawe
               <div className="tdd-meta-row">
                 <span className="tdd-meta-label">Reporter</span>
                 <span className="tdd-meta-value">
-                  <Avatar name={task.reporter?.displayName ?? 'Unknown'} size={18} />
-                  <span className="tdd-meta-text">{task.reporter?.displayName ?? 'Unknown'}</span>
+                  {task.reporter?.displayName ? (
+                    <>
+                      <Avatar name={task.reporter.displayName} size={18} />
+                      <span className="tdd-meta-text">{task.reporter.displayName}</span>
+                    </>
+                  ) : (
+                    <span className="tdd-meta-text tdd-meta-muted">Unknown</span>
+                  )}
                 </span>
               </div>
               <div className="tdd-meta-row">
                 <span className="tdd-meta-label">Created</span>
                 <span className="tdd-meta-value tdd-meta-text" title={formatFullDateTime(task.createdAt)}>
-                  {formatShortLocalDate(task.createdAt)}
+                  {formatRelTime(task.createdAt)}
                 </span>
               </div>
               <div className="tdd-meta-row">
