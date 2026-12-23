@@ -392,8 +392,8 @@ export function DashboardPage() {
 
   const firstName = user?.displayName?.split(' ')[0] ?? 'there'
   const dateFormatted = new Date().toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
+    weekday: 'long',
+    month: 'long',
     day: 'numeric',
   })
 
@@ -441,9 +441,10 @@ export function DashboardPage() {
 
   const openTasks = localTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED')
   const openCount = openTasks.length
-  const overdueCount = overdueTasks.length
-  const dueTodayCount = todayTasks.length
+  const overdueCount = overdueTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED').length
+  const dueTodayCount = todayTasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED').length
   const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + (b || 0), 0)
+  const hasHeaderAlerts = overdueCount > 0 || dueTodayCount > 0 || totalUnread > 0
 
   // Task Checkbox Toggle
   const handleToggleTask = async (task: HomeTask, e: React.MouseEvent) => {
@@ -587,56 +588,63 @@ export function DashboardPage() {
       {/* ── 1. Top Header & Orientation Line ─────────────────────────────── */}
       <div className="home-greeting">
         <div>
+          <p className="home-greeting-date">{dateFormatted}</p>
           <h1 className="home-greeting-title">
-            Good {timeOfDay}, {firstName} 👋
+            Good {timeOfDay}, {firstName}
           </h1>
           <div className="home-orientation-line">
-            <span className="home-orientation-date">{dateFormatted}</span>
-            <span className="home-orientation-dot">·</span>
+            {hasHeaderAlerts ? (
+              <>
+                {overdueCount > 0 && (
+                  <button
+                    type="button"
+                    className="home-orientation-chip overdue"
+                    onClick={() => navigate('/workspace/tasks?filter=overdue')}
+                    title="View overdue tasks"
+                  >
+                    {overdueCount === 1 ? '1 overdue task' : `${overdueCount} overdue tasks`}
+                  </button>
+                )}
 
-            {overdueCount > 0 ? (
-              <button
-                type="button"
-                className="home-orientation-chip overdue"
-                onClick={() => navigate('/workspace/tasks?filter=overdue')}
-                title="View overdue tasks"
-              >
-                <span className="home-chip-dot" />
-                <span>{overdueCount} overdue</span>
-              </button>
+                {dueTodayCount > 0 && (
+                  <button
+                    type="button"
+                    className="home-orientation-chip today"
+                    onClick={() => navigate('/workspace/tasks?filter=due-today')}
+                    title="View tasks due today"
+                  >
+                    {dueTodayCount === 1 ? '1 task due today' : `${dueTodayCount} tasks due today`}
+                  </button>
+                )}
+
+                {totalUnread > 0 && (
+                  <button
+                    type="button"
+                    className="home-orientation-chip unread"
+                    onClick={() => navigate('/workspace/chat')}
+                    title="View unread chat messages"
+                  >
+                    {totalUnread === 1 ? '1 unread message' : `${totalUnread} unread messages`}
+                  </button>
+                )}
+              </>
             ) : (
-              <button
-                type="button"
-                className="home-orientation-chip neutral"
-                onClick={() => navigate('/workspace/tasks?view=my-tasks')}
-                title="View open tasks"
-              >
-                <span>{openCount} active tasks</span>
-              </button>
+              <>
+                <span className="home-orientation-all-clear">All caught up</span>
+                {openCount > 0 && (
+                  <>
+                    <span className="home-orientation-dot" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      className="home-orientation-link"
+                      onClick={() => navigate('/workspace/tasks?view=my-tasks')}
+                    >
+                      {openCount === 1 ? '1 active task' : `${openCount} active tasks`}
+                    </button>
+                  </>
+                )}
+              </>
             )}
-
-            <span className="home-orientation-dot">·</span>
-
-            <button
-              type="button"
-              className={`home-orientation-chip ${dueTodayCount > 0 ? 'today' : 'neutral'}`}
-              onClick={() => navigate('/workspace/tasks?filter=due-today')}
-              title="Tasks due today"
-            >
-              <span>{dueTodayCount} due today</span>
-            </button>
-
-            <span className="home-orientation-dot">·</span>
-
-            <button
-              type="button"
-              className={`home-orientation-chip ${totalUnread > 0 ? 'unread' : 'neutral'}`}
-              onClick={() => navigate('/workspace/chat')}
-              title="View unread chat messages"
-            >
-              {totalUnread > 0 && <span className="home-chip-dot" />}
-              <span>{totalUnread} unread</span>
-            </button>
           </div>
         </div>
         <div className="home-greeting-actions">
