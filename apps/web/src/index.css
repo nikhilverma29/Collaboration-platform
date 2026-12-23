@@ -5352,12 +5352,6 @@ html.dark .topbar {
   bottom: 0;
   background: linear-gradient(to top, var(--surface-base), transparent);
 }
-:root:not(.dark) .chat-thread-stage::before {
-  background: linear-gradient(to bottom, var(--surface-card), transparent);
-}
-:root:not(.dark) .chat-thread-stage::after {
-  background: linear-gradient(to top, var(--surface-card), transparent);
-}
 .chat-thread-panel-stage::before {
   top: 0;
   background: linear-gradient(to bottom, var(--surface-base), transparent);
@@ -5365,12 +5359,6 @@ html.dark .topbar {
 .chat-thread-panel-stage::after {
   bottom: 0;
   background: linear-gradient(to top, var(--surface-base), transparent);
-}
-:root:not(.dark) .chat-thread-panel-stage::before {
-  background: linear-gradient(to bottom, var(--surface-card), transparent);
-}
-:root:not(.dark) .chat-thread-panel-stage::after {
-  background: linear-gradient(to top, var(--surface-card), transparent);
 }
 
 /* Scoped slim unobtrusive scrollbars for Chat regions:
