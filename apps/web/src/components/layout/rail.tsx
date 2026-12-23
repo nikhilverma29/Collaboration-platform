@@ -304,7 +304,7 @@ function WorkspaceSwitcher() {
               className="ws-switcher-row"
               onClick={() => {
                 setOpen(false)
-                navigate('/select-workspace')
+                navigate('/workspace-select')
               }}
               role="menuitem"
             >

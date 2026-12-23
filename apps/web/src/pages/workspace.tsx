@@ -582,6 +582,13 @@ export function DashboardPage() {
     )
   }
 
+  const namedChannels = channels.filter(
+    (c) => c.type !== 'DIRECT' && Boolean(c.name?.trim()) && !c.isArchived
+  )
+  const jumpMaxProjects = Math.min(projectStats.length, 2)
+  const jumpMaxChannels = Math.min(namedChannels.length, 4 - jumpMaxProjects)
+  const quickChannels = namedChannels.slice(jumpMaxChannels, jumpMaxChannels + 3)
+
   return (
     <div className="home-page animate-fade-in">
       {/* ── 1. Top Header & Orientation Line ─────────────────────────────── */}
@@ -767,67 +774,58 @@ export function DashboardPage() {
             </div>
 
             <div className="home-jump-grid">
-              {(() => {
-                const maxProjects = Math.min(projectStats.length, 2)
-                const maxChannels = Math.min(channels.length, 4 - maxProjects)
-
-                return (
-                  <>
-                    {projectStats.slice(0, maxProjects).map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className="home-jump-card"
-                        onClick={() => handleJumpProject(p.id)}
-                      >
-                        <div className="home-jump-card-title">
-                          <Folder size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
-                          <span title={p.name}>{p.name}</span>
-                        </div>
-                        <div className="home-jump-card-meta">
-                          {(() => {
-                            const openCount = Math.max(0, p.total - p.done)
-                            return <span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span>
-                          })()}
-                        </div>
-                      </button>
-                    ))}
-                    {channels.slice(0, maxChannels).map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className="home-jump-card"
-                        onClick={() => handleJumpChannel(c.id)}
-                      >
-                        <div className="home-jump-card-title">
-                          <Hash size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
-                          <span>{c.name || 'channel'}</span>
-                        </div>
-                        <div className="home-jump-card-meta">
-                          {(() => {
-                            const unread = unreadCounts[c.id] ?? 0
-                            if (unread > 0) return <span>{unread} unread</span>
-                            const count = c._count?.messages || 0
-                            return <span>{count} {count === 1 ? 'message' : 'messages'}</span>
-                          })()}
-                        </div>
-                      </button>
-                    ))}
-                    {projectStats.length === 0 && channels.length === 0 && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', padding: '0.5rem 0' }}>
-                        No active projects or channels yet.
-                      </div>
-                    )}
-                  </>
-                )
-              })()}
+              {projectStats.slice(0, jumpMaxProjects).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="home-jump-card"
+                  onClick={() => handleJumpProject(p.id)}
+                >
+                  <div className="home-jump-card-title">
+                    <Folder size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
+                    <span title={p.name}>{p.name}</span>
+                  </div>
+                  <div className="home-jump-card-meta">
+                    {(() => {
+                      const openCount = Math.max(0, p.total - p.done)
+                      return <span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span>
+                    })()}
+                  </div>
+                </button>
+              ))}
+              {namedChannels.slice(0, jumpMaxChannels).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="home-jump-card"
+                  onClick={() => handleJumpChannel(c.id)}
+                >
+                  <div className="home-jump-card-title">
+                    <Hash size={13} style={{ color: 'var(--accent-brand)', flexShrink: 0 }} />
+                    <span>{c.name || 'channel'}</span>
+                  </div>
+                  <div className="home-jump-card-meta">
+                    {(() => {
+                      const unread = unreadCounts[c.id] ?? 0
+                      if (unread > 0) return <span>{unread} unread</span>
+                      const count = c._count?.messages || 0
+                      return <span>{count} {count === 1 ? 'message' : 'messages'}</span>
+                    })()}
+                  </div>
+                </button>
+              ))}
+              {projectStats.length === 0 && namedChannels.length === 0 && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', padding: '0.5rem 0' }}>
+                  No active projects or channels yet.
+                </div>
+              )}
             </div>
 
             {/* Jump footer pills */}
-            {channels.length > 2 && (
+            {quickChannels.length > 0 && (
               <div className="home-jump-footer">
                 <span className="home-jump-footer-label">Quick channels:</span>
-                {channels.slice(2, 5).map((c) => (
+                {quickChannels.map((c) => (
                   <button
                     key={c.id}
                     type="button"
