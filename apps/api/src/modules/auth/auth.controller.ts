@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { AuthService } from "./auth.service";
-import { registerSchema, loginSchema } from "@syncra/validators";
+import { registerSchema, loginSchema, googleAuthSchema } from "@syncra/validators";
 import { signAccessToken } from "../../lib/jwt";
 import { setAuthCookies, clearAuthCookies } from "../../lib/cookie";
 
@@ -106,6 +106,47 @@ export class AuthController {
         return;
       }
       res.status(401).json({ success: false, error: error.message });
+    }
+  }
+
+  /**
+   * Authenticate or register a user using a Google OAuth authorization code.
+   */
+  static async google(req: Request, res: Response) {
+    try {
+      const data = googleAuthSchema.parse(req.body);
+      const user = await AuthService.loginWithGoogle(data.code);
+
+      const { rawRefreshToken, sessionId } = await AuthService.createSession(user.id);
+
+      const accessToken = signAccessToken({
+        userId: user.id,
+        workspaceId: null,
+        role: null,
+        sessionId,
+      });
+
+      setAuthCookies(res, accessToken, rawRefreshToken);
+
+      res.status(200).json({
+        success: true,
+        data: {
+          id: user.id,
+          email: user.email,
+          displayName: user.displayName,
+          avatarUrl: user.avatarUrl ?? null,
+        },
+      });
+    } catch (error: any) {
+      if (error?.name === "ZodError") {
+        res.status(400).json({ success: false, error: error.errors });
+        return;
+      }
+      const status = typeof error?.statusCode === "number" ? error.statusCode : 401;
+      res.status(status).json({
+        success: false,
+        error: typeof error?.message === "string" ? error.message : "Google sign-in failed",
+      });
     }
   }
 

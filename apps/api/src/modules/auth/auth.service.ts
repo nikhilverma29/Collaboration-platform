@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/db";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { OAuth2Client } from "google-auth-library";
 import { RegisterInput, LoginInput } from "@syncra/validators";
 
 export class AuthService {
@@ -65,6 +66,93 @@ export class AuthService {
     // Strip hash before returning
     const { passwordHash: _, ...safeUser } = user;
     return safeUser;
+  }
+
+  /**
+   * Authenticates or provisions a user via Google OAuth popup auth-code flow.
+   */
+  static async loginWithGoogle(code: string) {
+    const clientId = process.env["GOOGLE_CLIENT_ID"]?.trim();
+    const clientSecret = process.env["GOOGLE_CLIENT_SECRET"]?.trim();
+
+    if (!clientId || !clientSecret) {
+      const err = new Error("Google sign-in is not configured on this server.") as Error & { statusCode?: number };
+      err.statusCode = 503;
+      throw err;
+    }
+
+    const oauthClient = new OAuth2Client(clientId, clientSecret, "postmessage");
+
+    let payload;
+    try {
+      const { tokens } = await oauthClient.getToken(code);
+      if (!tokens.id_token) {
+        const err = new Error("Google sign-in failed: missing ID token") as Error & { statusCode?: number };
+        err.statusCode = 401;
+        throw err;
+      }
+
+      const ticket = await oauthClient.verifyIdToken({
+        idToken: tokens.id_token,
+        audience: clientId,
+      });
+      payload = ticket.getPayload();
+    } catch (e: any) {
+      if (typeof e?.statusCode === "number") {
+        throw e;
+      }
+      const err = new Error("Invalid or expired Google sign-in attempt") as Error & { statusCode?: number };
+      err.statusCode = 401;
+      throw err;
+    }
+
+    if (!payload?.email || payload.email_verified !== true) {
+      const err = new Error("Google account email must be verified") as Error & { statusCode?: number };
+      err.statusCode = 401;
+      throw err;
+    }
+
+    const email = payload.email.trim().toLowerCase();
+    const userSelect = {
+      id: true,
+      email: true,
+      displayName: true,
+      avatarUrl: true,
+    } as const;
+
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+      select: userSelect,
+    });
+    if (existingUser) {
+      return existingUser;
+    }
+
+    const displayName = (payload.name?.trim() || email.split("@")[0] || "Syncra User").slice(0, 100);
+    const randomSecret = crypto.randomBytes(32).toString("hex");
+    const passwordHash = await bcrypt.hash(randomSecret, 12);
+
+    try {
+      return await prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          displayName,
+          avatarUrl: null,
+        },
+        select: userSelect,
+      });
+    } catch (e: any) {
+      // Handle concurrent first-time Google login race cleanly
+      if (e?.code === "P2002") {
+        const raced = await prisma.user.findFirst({
+          where: { email: { equals: email, mode: "insensitive" } },
+          select: userSelect,
+        });
+        if (raced) return raced;
+      }
+      throw e;
+    }
   }
 
   /**

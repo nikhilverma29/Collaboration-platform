@@ -27,3 +27,9 @@ export const resetPasswordSchema = z.object({
 });
 
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+export const googleAuthSchema = z.object({
+  code: z.string().min(1, "Authorization code is required").max(2048),
+});
+
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>;
